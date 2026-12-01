@@ -22,30 +22,53 @@
           "window_drag": true
         },
         {
-          "id": "sidebar-lists",
+          "id": "sidebar-body",
           "type": "column",
+          "resizable": true,
+          "divider": {
+            "width": 1,
+            "color": "border"
+          },
           "children": [
             {
-              "id": "spaces",
-              "type": "block",
-              "content": {
-                "mod": "drover-spaces"
-              },
-              "size": {
-                "weight": 1
-              },
-              "min": 90
+              "id": "sidebar-lists",
+              "type": "column",
+              "min": 160,
+              "children": [
+                {
+                  "id": "spaces",
+                  "type": "block",
+                  "content": {
+                    "mod": "drover-spaces"
+                  },
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 80
+                },
+                {
+                  "id": "agents",
+                  "type": "block",
+                  "content": {
+                    "mod": "drover-agents"
+                  },
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 80
+                }
+              ]
             },
             {
-              "id": "agents",
+              "id": "usage-pace",
               "type": "block",
-              "content": {
-                "mod": "drover-agents"
-              },
+              "min": 32,
               "size": {
-                "weight": 1
+                "px": 560
               },
-              "min": 90
+              "content": {
+                "mod": "my-usage-pace"
+              }
             }
           ]
         },

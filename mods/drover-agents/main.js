@@ -245,7 +245,7 @@ const chipText = (kind, name) => (kind === "host" ? `@${name}` : kind === "statu
 
 export default class Agents extends View {
   init(_props, cx) {
-    if (props()?.sortMenu) return;
+    if (props()?.sortMenu || props()?.rowMenu) return;
     this.folded = new Set();
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
@@ -506,11 +506,39 @@ export default class Agents extends View {
   }
 
   // Pressing an agent's row arms a drag; moving LIFT_PX picks it up.
-  // Right-click: Herdr's own tab menu (rename, new tab, close) for the row's tab.
+  // Right-click: copy the terminal's id (for `hc send t59 ...`), plus the tab's rename, new tab, close.
   menu(a, cx) {
     cx?.stop_propagation();
+    const terminal = a?.plain ? a.terminal : a?.address;
     if (!a?.tab) return;
-    openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: a.tab, space: a.space } } });
+    openOverlay({ mod: "drover-agents", kind: "popup", width: 210, height: 150, props: { rowMenu: { terminal, tab: a.tab, space: a.space } } });
+  }
+
+  rowMenu(t, m) {
+    const done = () => closeOverlay(props().overlay);
+    const items = [
+      ...(m.terminal ? [[`Copy id  ${m.terminal}`, "copy", () => {
+        exec("sh", ["-c", 'printf %s "$1" | pbcopy', "sh", m.terminal]).then(() => notify({ title: `Copied ${m.terminal}`, level: "success", timeout: 1500 }));
+      }]] : []),
+      ["Rename", "pencil", () => run("tab.rename", { id: m.tab })],
+      ["New tab", "plus", () => run("tab.new", { space: m.space })],
+      ["Close", "x", () => run("tab.close", { id: m.tab })],
+    ];
+    return v_flex()
+      .w_full()
+      .p(5)
+      .bg(t.popover)
+      .text_size(12.8)
+      .children(items.map(([label, _icon, act], i) => h_flex()
+        .id(`rm-${i}`)
+        .h(31)
+        .px(8)
+        .rounded(7)
+        .items_center()
+        .text_color(t.foreground)
+        .hover((el) => el.bg(t.hover))
+        .on_click(() => { act(); done(); })
+        .child(div().flex_1().child(label))));
   }
 
   startAgentDrag(a, e) {
@@ -648,6 +676,7 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
+    if (props()?.rowMenu) return this.rowMenu(t, props().rowMenu);
     const collapsed = narrow();
     const sort = sortOf();
     let list = agents();
@@ -742,7 +771,7 @@ export default class Agents extends View {
       const l = lead(tb, allPanes);
       if (!l) return null;
       const name = title(tb, l);
-      return { plain: true, address: tb.id, pane: l.pane, tab: tb.id, space: sp.id, space_name: sp.name, program: l.program, focused: sp.active && tb.active, status: null,
+      return { plain: true, address: tb.id, pane: l.pane, terminal: l.terminal, tab: tb.id, space: sp.id, space_name: sp.name, program: l.program, focused: sp.active && tb.active, status: null,
         title: /^\d+$/.test(name) ? l.program?.name || name : name };
     }).filter(Boolean));
     if (filtering) plain = q.statuses.length || q.pinned === true ? [] : plain.filter((x) => this.matches(x, q, x.title));
