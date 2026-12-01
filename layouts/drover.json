@@ -58,17 +58,6 @@
                   "min": 80
                 }
               ]
-            },
-            {
-              "id": "usage-pace",
-              "type": "block",
-              "min": 32,
-              "size": {
-                "px": 560
-              },
-              "content": {
-                "mod": "my-usage-pace"
-              }
             }
           ]
         },
