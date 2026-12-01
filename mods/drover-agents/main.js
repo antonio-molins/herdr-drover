@@ -541,6 +541,37 @@ export default class Agents extends View {
         .child(div().flex_1().child(label))));
   }
 
+  // Pressing a space's header arms a drag; moving LIFT_PX picks the space up,
+  // and letting go over another space puts it in that space's place.
+  startSpaceDrag(sid, e) {
+    this.sdrag = { sid, y: e.position.y, lifted: false };
+    this.sover = null;
+  }
+
+  trackSpaceDrag(e, cx) {
+    const d = this.sdrag;
+    if (!d) return false;
+    if ("pressed_button" in e && e.pressed_button == null) { this.sdrag = null; this.sover = null; cx.notify(); return true; }
+    if (!d.lifted && Math.abs(e.position.y - d.y) >= LIFT_PX) { d.lifted = true; cx.notify(); }
+    return true;
+  }
+
+  dropSpace(cx) {
+    const d = this.sdrag, over = this.sover;
+    this.sdrag = null;
+    this.sover = null;
+    if (!d) return false;
+    if (d.lifted) {
+      // The header's click comes after this; it shouldn't also fold the group.
+      this.swallowClick = true;
+      cx?.timer?.after(0, () => { this.swallowClick = false; });
+      const index = spaces().findIndex((s) => s.id === over) + 1;
+      if (over && over !== d.sid && index > 0) run("space.move", { id: d.sid, index });
+    }
+    cx.notify();
+    return true;
+  }
+
   startAgentDrag(a, e) {
     if (this.adrag?.lifted) setShared("agent.drag", null);
     this.adrag = { address: a.address, space: a.space, tab: a.tab, y: e.position.y, grab: e.local_position?.y ?? 15, lifted: false };
@@ -596,6 +627,11 @@ export default class Agents extends View {
 
   // While an agent is lifted, the space under the pointer is where it would go.
   aim(space, on, cx) {
+    if (this.sdrag?.lifted) {
+      if (on) this.sover = space;
+      else if (this.sover === space) this.sover = null;
+      return cx.notify();
+    }
     if (!this.adrag?.lifted) return;
     if (on) this.target = space;
     else if (this.target === space) this.target = null;
@@ -934,13 +970,15 @@ export default class Agents extends View {
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("pane.focus", { pane: x.pane }))
       .on_mouse_down("right", (_e, cx) => this.menu(x, cx))
-      .on_hover((on, cx) => this.aimRow(x.tab, x.space, on, cx))
+      .on_hover((on, cx) => { this.aim(x.space, on, cx); this.aimRow(x.tab, x.space, on, cx); })
       .when(Boolean(lifted) && this.over === x.tab, (el) => dropLine(el, x.tab))
       .child(icon(x.program, 16, t.dim) ?? div().w(16).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(byPriority ? `${x.space_name} \u00b7 ${x.title}` : x.title));
 
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     // Every group after the first gets a hairline above it, so spaces read as blocks.
+    const spaceLifted = this.sdrag?.lifted ? this.sdrag.sid : null;
+    const spaceIdx = (id) => spaces().findIndex((s) => s.id === id);
     const header = (g, gi) => {
       const open = !this.folded.has(g.id);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
@@ -958,7 +996,12 @@ export default class Agents extends View {
         .hover((s) => s.text_color(t.foreground))
         .when(Boolean(g.space) && Boolean(lifted) && this.target === g.sid && g.sid !== this.adrag?.space, (el) => el.rounded(8).bg(t.selected).border(1).border_color(t.accent))
         .when(Boolean(g.space), (el) => el.on_hover((on, cx) => this.aim(g.sid, on, cx)))
+        .when(Boolean(g.space) && !byPriority, (el) => el.on_mouse_down("left", (e) => this.startSpaceDrag(g.sid, e)))
+        .when(spaceLifted === g.sid, (el) => el.opacity(0.4))
+        .when(Boolean(spaceLifted) && this.sover === g.sid && g.sid !== spaceLifted, (el) => el.rounded(0)
+          .when(spaceIdx(g.sid) > spaceIdx(spaceLifted), (el) => el.border_b(2)).when(spaceIdx(g.sid) <= spaceIdx(spaceLifted), (el) => el.border_t(2)).border_color(t.accent))
         .on_click((_e, cx) => {
+          if (this.sdrag?.lifted || this.swallowClick) { this.swallowClick = false; return; }
           open ? this.folded.add(g.id) : this.folded.delete(g.id);
           cx.notify();
         })
@@ -993,8 +1036,9 @@ export default class Agents extends View {
     return v_flex()
       .relative()
       .when(Boolean(lifted), (el) => el.cursor_grabbing())
-      .on_mouse_move((e, cx) => this.trackAgentDrag(e, cx))
-      .on_mouse_up("left", (_e, cx) => this.dropAgent(cx))
+      .when(Boolean(spaceLifted), (el) => el.cursor_grabbing())
+      .on_mouse_move((e, cx) => { if (!this.trackSpaceDrag(e, cx)) this.trackAgentDrag(e, cx); })
+      .on_mouse_up("left", (_e, cx) => { if (!this.dropSpace(cx)) this.dropAgent(cx); })
       .size_full()
       .min_h(0)
       .bg(t.chrome)
