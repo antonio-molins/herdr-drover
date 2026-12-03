@@ -1,6 +1,24 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, home } from "herdr";
+
+// Space logos and colors, the same ones the drover-spaces sidebar uses.
+const SPACE_ICONS = {}; // the same table as ICONS in drover-spaces
+const SPACE_COLORS = {}; // a fixed color per space name, e.g. { myproject: "#eddd68" }
+function spaceIcon(t, name, size) {
+  const key = (name ?? "").toLowerCase();
+  if (SPACE_ICONS[key]) return image(SPACE_ICONS[key]).size(size).flex_none().rounded(Math.round(size / 4));
+  const letter = (name ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?";
+  return div().size(size).flex_none().rounded(Math.round(size / 4)).bg(SPACE_COLORS[key] ?? t.dim)
+    .flex().items_center().justify_center().text_size(Math.round(size * 0.62)).font_semibold().text_color("#ffffff").child(letter);
+}
+
+// What a tab is called: its name, else the title its program set (Claude's
+// "✳ fix login") minus the status glyph Herdr already shows, else the program.
+function tabName(c, pane) {
+  const title = (pane?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return !c.named ? title || pane?.program?.name || "Terminal" : c.name;
+}
 
 // Drag a tab: past THRESHOLD px it lifts into a ghost that follows the pointer,
 // a placeholder holds its slot, and the other tabs move aside as the pointer
@@ -136,10 +154,7 @@ export default class Tabs extends View {
     const item = (c, i, floating = false) => {
       const pane = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = pane?.program;
-      // Unnamed tab: the title its program set (Claude's "✳ fix login"), minus the
-      // status glyph Herdr already shows; else the program's name.
-      const title = (pane?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-      const name = !c.named ? title || program?.name || "Terminal" : c.name;
+      const name = tabName(c, pane);
       return h_flex().id(`tab-${c.id}`).relative().left(floating ? 0 : this.offset(shown, i)).when(!floating && !!this.drag?.lifted, el => el.transition("left", SLIDE)).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
         .when(!this.drag?.lifted, el => el.hover(s => s.bg(t.hover)))
@@ -207,6 +222,31 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
+    // With the sidebar open it already lists this space's tabs, so the bar names
+    // only the one you're on: space › tab, its status, and its folder. Folded to
+    // a rail or hidden, the bar goes back to being the tab strip.
+    const sidebarOpen = sidebar && !sidebar.hidden && (sidebar.size?.px ?? 0) >= 160;
+    const titleLine = () => {
+      const c = shown.find(x => x.active);
+      if (!c) return div().flex_1();
+      const tabPanes = panes().filter(p => p.tab === c.id);
+      const pane = tabPanes.find(p => p.focused) ?? tabPanes.find(p => p.program?.agent) ?? tabPanes[0];
+      const name = tabName(c, pane), program = pane?.program;
+      const h = home(), cwd = pane?.cwd ?? "";
+      const folder = h && cwd.startsWith(h) ? "~" + cwd.slice(h.length) : cwd;
+      return h_flex().id("tab-title").flex_1().min_w(0).h(29).gap(7).items_center().text_size(12.8)
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .child(spaceIcon(t, space.name, 15))
+        .child(div().flex_none().text_color(t.muted).child(space.name))
+        .child(div().flex_none().text_color(t.dim).child("\u203a"))
+        .when(Boolean(program?.icon) && !/^\p{Extended_Pictographic}/u.test(name), el => el.child(program.tint ? svg(program.icon).size(14).flex_none().text_color(t.muted) : image(program.icon).size(14).flex_none()))
+        .child(div().flex_none().max_w(260).truncate().text_color(t.foreground).font_medium().child(c.zoomed ? `${name} Z` : name))
+        .when(c.status === "blocked", el => el.child(div().flex_none().px(6).py(1).rounded(5).text_size(11.5).bg(t.blocked).text_color(t.background).child("Needs you")))
+        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(c.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t.done)))
+        .when(Boolean(folder), el => el.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(folder)));
+    };
     const bar = h_flex();
     this.windowMouse = typeof bar.on_window_mouse_move === "function";
     return bar.size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
@@ -230,7 +270,8 @@ export default class Tabs extends View {
       .on_mouse_down("left", (_e, cx) => { if (this.drag) this.endDrag(cx); })
       .on_mouse_down_out((_e, cx) => { if (this.drag) this.endDrag(cx); })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_x_scrollbar().children(shown.map((c, i) => this.drag?.lifted && c.id === this.drag.id ? placeholder() : item(c, i))))
+      .when(sidebarOpen, el => el.child(titleLine()))
+      .when(!sidebarOpen, el => el.child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_x_scrollbar().children(shown.map((c, i) => this.drag?.lifted && c.id === this.drag.id ? placeholder() : item(c, i)))))
       .when(!!this.drag?.lifted && !!this.drag.bar, el => el.child(ghost()))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
