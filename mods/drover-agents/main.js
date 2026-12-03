@@ -461,8 +461,9 @@ export default class Agents extends View {
     else localStorage.removeItem("pins");
   }
 
+  // Herdr's own time for the last state change; the mod's stamp only for cores that omit it.
   since(a) {
-    return this.changed[a.address]?.at ?? 0;
+    return a.since ?? this.changed[a.address]?.at ?? 0;
   }
 
   // Looking at a done agent makes it idle; it stays with Done until you leave
