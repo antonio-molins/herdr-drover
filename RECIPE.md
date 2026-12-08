@@ -59,6 +59,23 @@ A 560 px dialog, centered, on `popover`, 16 px padding, 10 px gaps, as tall as i
 - One 34 px row per agent (radius 8, 10 px padding, 10 px gap), the selected one on `selected`: an 18 px space tile (the space's first letter, 10.5 px bold `#ffffff`, on its avatar color, radius 5), the program's 14 px icon, the name (`muted` when idle, semibold for the agent you're on), at 11.5 px `dim` the space name plus " · machine" for another machine (up to 160 px), the time since its state changed at 11 px `dim`, and its status (12 px spinner, a "Needs you" pill, 7 px `done` dot or 7 px ring) in a 64 px right-aligned slot.
 - With nothing to list: "No agents running." or "No agents match." at `dim`.
 
+### Prefix (⌃B)
+
+Console Herdr 0.9.5's mode bars, copied from it running: one line at the bottom left of the panes, in a floating block (Herdr's frame), drawn only while a mode is on. Everything is in the terminal font (`settings().font`, else JetBrains Mono) at 13 px, 20 px tall: the mode's name as a badge (8 px padding, bold `accent_foreground` on `accent`), then the hints 16 px apart, each a bold `accent` key and a `dim` label 8 px after it:
+
+| Mode | Bar |
+|---|---|
+| prefix | `PREFIX` esc cancel · ctrl+b send prefix · w workspace nav · ? keybinds |
+| navigate | `NAVIGATE` esc back · ↑/↓ workspace · tab pane · ? keybinds |
+| resize | `RESIZE` h/l width · j/k height · esc done |
+| copy | `COPY` h/j/k/l w/b/e { } move · / ? search · n/N repeat · v/space select · y/enter copy · q/esc exit |
+
+In copy mode, "selecting" in `accent` follows the badge while a selection is open, and typing a search replaces the hints with `/` (or `?`) and the query.
+
+### Keybinds (⌃B ?)
+
+Console Herdr's keybinds panel: a 760 px dialog on `popover`, in the terminal font at 13 px, 20 px lines, 10 × 8 px padding. "keybinds" (semibold) with an "esc close" button (16 px padding, `accent_foreground` on `accent`) on the right; then, in `dim`, "/ press / to filter by command or shortcut" (while filtering, "/ " and the text with a ▏ cursor); a blank line; 22 lines of the list, each section's name in `accent`, then its rows: the keys in `ansi5` in a 270 px column and the action in `foreground`, a blank line between sections; a 4 px `dim` scrollbar thumb on the right when it doesn't fit; a blank line; and in `dim` "search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter". The sections and rows are console Herdr's, in its order, without its unset ones: global, navigation, workspaces / tabs, panes.
+
 ### Close dialog (⌘W)
 
 A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px semibold with "Esc" at 11 px `dim` on the right, then at 13 px `muted` "Running: claude (working), zsh. You can reopen it with ⌘⇧T for 30 minutes.", plus "It's the last tab in {space}, so the space will close too." when it is. Two 32 px buttons with radius 8 at 12 px: "Cancel" on `raised` and "Close tab  ↵" on `solid`.
@@ -97,6 +114,39 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
 - **⌘T** opens a new tab in the shown space, started in the space's folder. If the focused terminal is in a subfolder of it (or the folder itself), the new tab starts there.
 - **⌘⌥P** pins the shown tab's agent to the top of the agent lists, or unpins it: the focused terminal's agent, else the first agent in the tab. With no agent it says "Nothing to pin".
 - **⇧⌘A** opens the agent search with the cursor in its field. It lists every agent in every space and on every machine (`agents()`). With nothing typed, the agent you were on before comes first and is selected, so ⇧⌘A then Enter goes back to it, and doing it again flips back, like Chrome's tab search. Then every other agent in the Spaces list's order: needs you, working, done, idle, and in each the one you visited most recently first. The agent you're on comes last. Typing filters: every word must appear in the agent's name, space, machine ("this computer" for local) or program, or match the name fuzzily (its letters in order, so "fin mo" finds "Financial model"). Agents whose name holds every word come first, those starting with the first word before them, then the same order as above. ↑/↓ or ⌃N/⌃P move (wrapping, the list scrolls to follow), Enter or a click runs `pane.focus {pane}` and closes, Esc closes.
+- **⌃B** is console Herdr's prefix key: press it, the PREFIX bar shows and the keyboard goes to it, then one key. The keys are console Herdr 0.9.5's defaults, done with the app's commands:
+
+  | Key | Console Herdr | Runs |
+  |---|---|---|
+  | `v` / `-` | split vertical / horizontal | `pane.split {direction: "right" / "down"}` |
+  | `x` / `z` | close pane / zoom pane | `pane.close`, `pane.zoom` |
+  | `h` `j` `k` `l` | focus pane left / down / up / right | `pane.go {direction}` |
+  | Tab / ⇧Tab | cycle pane next / previous | `pane.focus {pane}`, through the tab's panes, wrapping |
+  | `r` | resize mode | RESIZE: `h`/`l` and `j`/`k` (or arrows) move the pane's edge 40 px, until Esc, Enter or `q` (`pane.resize {direction, pane, px: 40}`) |
+  | `[` | copy mode | COPY, below |
+  | ⇧P | rename pane | `pane.rename` (asks) |
+  | `e` | edit scrollback | `hc read <terminal> --lines 100000` into a `mktemp` file on the space's machine, then `pane.split {direction: "down", argv}` running `$EDITOR` (or `vi`) on it; the pane closes, and the file is deleted, when the editor quits |
+  | `c` | new tab | `mod.open:drover-new-tab` (⌘T) |
+  | `n` / `p` | next / previous tab | `tab.next`, `tab.prev` |
+  | `1`–`9` | switch tab 1-9 | `tab.select {index}` |
+  | ⇧T / ⇧X | rename tab / close tab | `tab.rename {id}` (asks), `mod.open:drover-close-tab` (⌘W, so ⌘⇧T can bring it back) |
+  | ⇧N / ⇧W / ⇧D | new / rename / close workspace | `space.new`, `space.rename {id}` (asks), `space.close {id}` (asks) |
+  | ⇧G | new worktree | the shipped `worktree` dialog, `{space, folder, action: "new"}` |
+  | `w` | workspace navigation | NAVIGATE, below |
+  | `g` | session navigator | `mod.open:drover-agent-search` (⇧⌘A) |
+  | `o` | open notification target | `pane.focus {pane}` on the latest agent that needs you, else the latest done one; "No agent needs you" when neither |
+  | `b` | toggle sidebar | `layout.toggle {id: "sidebar"}` |
+  | `s` | settings | `app.settings` |
+  | `q` | detach | `window.minimize`: the window goes, the agents keep running |
+  | ⇧R | reload config | a toast; Herdr already reloads keys, layouts and mods as they change |
+  | `?` | keybinds | the Keybinds dialog |
+  | ⌃B | send prefix | `terminal.send_key {keys: "ctrl-b", terminal}` |
+
+  Every action first puts the keyboard back in the pane it was pressed from (`pane.focus`), so it acts there. Esc, or any other key, cancels. A second ⌃B arrives as the mod's `send` command: `keys.json` binds it in `mod:drover-prefix`, which wins over `layout:drover` while the bar has the keyboard. Keys are matched on `key_char` (so ⇧X is "X"), except Tab, ⇧Tab, Esc, Enter and the arrows. If the keyboard goes elsewhere (a click on a pane), the mode ends within 250 ms.
+- **NAVIGATE** (⌃B `w`) is persistent, as in console Herdr: ↑/↓ move a cursor through the Spaces list (`shared("spaces.nav")`, drawn by `drover-spaces` as `selected` with a 1 px `accent` border, and as an `accent` border on a collapsed sidebar's numbers), Enter opens that space (`space.select {id}`), `1`–`9` open the space at that position, `h` `j` `k` `l` and the arrows move between panes and Tab / ⇧Tab cycle them while staying in the mode, `?` opens Keybinds, Esc goes back to the pane.
+- **COPY** (⌃B `[`) is a vi-style cursor over the pane's screen and history, drawn as a one-cell selection (`terminal.select {at, to}`, which also scrolls the view to it). It starts at the terminal's cursor. `h` `j` `k` `l` and the arrows move a cell; `w`, `b`, `e` move by word (letters, digits and `_` are a word, other non-blank characters another, across lines); `{` and `}` jump past the paragraph to the next blank line; `0`, `^`, `$` go to the line's start, first character and end; `g` and `G` to the top of the history and the bottom; PgUp / PgDn a page and ⌃U / ⌃D half of one. `v` or Space starts (or drops) a selection at the cursor. `/` and `?` type a search forward or backward (Enter runs it, Esc cancels; case is ignored unless the query has a capital; it wraps once), and `n` / `N` repeat it the same or the other way. `y` or Enter copies the selection to the clipboard (each line's trailing blanks dropped, wrapped lines joined) with a "Copied" toast, and leaves; `q` or Esc leaves without copying. Leaving clears the selection and scrolls back to the live screen. The text is read with `terminalRows`, 128 rows at a time.
+- **Keybinds** scrolls with `j`/`k`, the arrows and PgUp/PgDn; `/` starts a filter on keys and actions (Backspace edits, ⌃U clears, Esc stops filtering), and Esc, Enter or `q` close it.
+- The bar's commands can be bound to keys of your own: `drover-prefix.prefix`, `drover-prefix.navigate`, `drover-prefix.copy`, `drover-prefix.resize`, `drover-prefix.keys`, and `drover-prefix.send`.
 - **Recently used.** `drover-agents` keeps `shared("agents.recent")`: the addresses of the agents you've been on, most recent first, at most 50. Whenever the focused agent changes it moves to the front, and agents that are gone drop out. It only updates while Drover's sidebar is in the shown layout.
 - **⌘\\** puts the keyboard back in the shown tab's pane, from the agents list or anywhere in the sidebar.
 - **⌘⇧B** shows or hides the Spaces list, leaving the agents list the whole height.
@@ -111,11 +161,11 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
     - `sidebar-footer`: 69 px block, the shipped mod `workspace-chrome` with `props: {footer: true}`.
   - `work`: a column, `resizable: false`:
     - `tabs`: 47 px block, `window_drag`, mod `drover-tabs`. This is the only size that differs from `main`, where it's 42 px.
-    - `work-body`: a row, padding 8, gap 8, of `main` (`tab: "active"`; pane header mod `pane`, `reveal: "always"`, height 30, top; pane background `background`, border 1 `border`, focus 1 `accent`, radius 10, gap 8, `lone: true`) and `panel` (a column, 368 px, min 280, max 900, `hidden: true`) holding `panel-body`, a stack of `files` and `changes` (shipped mods), `active: "files"`.
+    - `work-body`: a row, padding 8, gap 8, of `main` (`tab: "active"`; pane header mod `pane`, `reveal: "always"`, height 30, top; pane background `background`, border 1 `border`, focus 1 `accent`, radius 10, gap 8, `lone: true`) and `panel` (a column, 368 px, min 280, max 900, `hidden: true`) holding `panel-body`, a stack of `files` and `changes` (shipped mods), `active: "files"`. This fork gives `work-body` one floating block, `prefix-bar` (mod `drover-prefix`, `edge: "bottom"`, `align: "start"`), which draws nothing until ⌃B.
     - `status`: 28 px block, the shipped mod `workspace-status`.
 - **Clones of shipped mods** (all `place: "none"`):
   - `drover-chrome`, from `workspace-chrome` 0.1.12. The one change: the logo and "Herdr" in the top row are replaced by an empty `flex_1` spacer, and its icons load from its own folder. Its footer mode is unchanged and unused here, since the layout uses the shipped `workspace-chrome` for the footer.
-  - `drover-spaces`, from `spaces` 0.1.12. Changes: an `ICONS` table (space name in lowercase to an image path, drawn as an 18 px radius-5 picture in place of the letter avatar) and a `SPACE_COLORS` table (space name in lowercase to a hex color, written into `shared("space.colors")` over the automatic pick). Both are empty. This fork also draws each space's agents under its row (`agentRows`, with `agentName` and `agentMark`), sorted as described under Sidebar, and holds a done agent you're looking at in place until you leave it (`heldDone`), the way the agents list does.
+  - `drover-spaces`, from `spaces` 0.1.12. Changes: an `ICONS` table (space name in lowercase to an image path, drawn as an 18 px radius-5 picture in place of the letter avatar) and a `SPACE_COLORS` table (space name in lowercase to a hex color, written into `shared("space.colors")` over the automatic pick). Both are empty. This fork also draws each space's agents under its row (`agentRows`, with `agentName` and `agentMark`), sorted as described under Sidebar, and holds a done agent you're looking at in place until you leave it (`heldDone`), the way the agents list does. It also draws the ⌃B `w` cursor (`shared("spaces.nav")`).
   - `drover-agents`, from `agents` 0.1.12. Changes: the filter bar with its grammar, suggestions, pills and keyboard list (the `filter` and `clear` commands come through `nextCommand()`); space tiles (with the same empty `SPACE_ICONS` and `SPACE_COLORS` tables) in Priority and Pinned rows, in Grouped headers and in pills; a leading emoji in a tab name used as the row icon; restyled section headers (28 px, 12 px semibold, `foreground` labels, hairlines between groups, where the shipped one is 30 px with 8 px on top, 11 px medium, `dim`); the list's scrollbar shows only while scrolling (`mode("scrolling")`, shipped `"always"`); and the sort menu opens as `drover-agents`. This fork also: keeps the Priority view and the sort button (upstream's last commit made the list grouped by space only, with `sortOf` fixed to Grouped); colors space tiles from `shared("space.colors")` (`spaceFill`; `spaceIcon` takes an optional space id); shows only the agent's name in Priority and Pinned rows, not "space · detail"; starts with Idle folded (`this.folded = new Set(["sec-1"])`), with a filter showing folded sections' matches; and records `shared("agents.recent")` (`recordRecent`).
   - `drover-tabs`, from `tabs` 0.1.12 (no `cloned_from` in its `mod.json`). Changes: unnamed tabs show their program's title with leading non-letter, non-digit characters removed (`/^[^\p{L}\p{N}]+/u`), where the shipped one shows the tab's number; the drag with a lifted copy, placeholder and sliding tabs, where the shipped one moves a tab on release with nothing drawn while dragging; it writes `shared("tab.drag")` (`{id, space, name}`) while a tab is lifted and `null` after; and window button icons load from its own folder. Since upstream's last commit it also shows the title line in place of the tabs while the sidebar is open. This fork makes the Files and Changes buttons icon-only, with tooltips and the icons described under Tab bar.
 - **Keyboard mods** (`place: "none"`, each an overlay so a key can open it):
@@ -126,7 +176,7 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
   - `drover-focus-main`: popup 10 × 10 at the top. Runs `pane.focus {pane}`.
   - `drover-agent-search` (new in this fork): dialog 560 wide, as tall as its content (a dialog, because Herdr centers dialogs, while a popup goes to the top or a corner). Reads `agents()`, `panes()`, `spaces()`, `shared("space.colors")` and `shared("agents.recent")`; runs `pane.focus {pane}`. Runs no programs.
   - `drover-pane-smaller`, `drover-pane-larger` and `drover-pane-even`: popup 1 × 1, the same file apart from `ACTION`, since a key can only open a mod by name. Each runs `layout.resize {id: <pane>, weight}`, which accepts a pane id and sets its weight within its split: the focused pane gets `share × others / (1 − share)` and every other pane in the tab gets 1 (`even` sets them all to 1), then closes. Each pane's last step is kept in `shared("pane-steps")`, since mods can't read a pane's size; a pane nobody stepped starts from 1/2.
-- **Keys** (`keys.json`), all in `global` except one:
+- **Keys** (`keys.json`), all in `global` except three:
 
   | Key | Action |
   |---|---|
@@ -141,10 +191,13 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
   | `ctrl-cmd-right` | `mod.open:drover-pane-larger` |
   | `ctrl-cmd-=` | `mod.open:drover-pane-even` |
   | `cmd-shift-\` (in `layout:drover`) | `drover-agents.filter` |
+  | `ctrl-b` (in `layout:drover`) | `drover-prefix.prefix` |
+  | `ctrl-b` (in `mod:drover-prefix`) | `drover-prefix.send` |
 
+- **`drover-prefix`** (new in this fork): the `prefix-bar` floating block, and the Keybinds dialog when opened with `props: {view: "keys"}` (`openOverlay`, 760 wide). The block focuses its own handle on the `prefix` command (and `navigate`, `copy`, `resize`, `keys`, `send`) from `nextCommand()` and reads `on_key_down`; a `cx.timer.every(250)` ends the mode when the handle loses the keyboard. Reads `focused()`, `panes()`, `spaces()`, `agents()`, `terminals()`, `terminalRows()` and `settings()`, writes `shared("spaces.nav")`, runs the commands in the ⌃B table plus `terminal.select`, `terminal.clear_selection` and `terminal.scroll`, opens the `worktree` dialog, and copies with `cx.write_to_clipboard`. For `e` it runs `sh -c 'mktemp … && hc read …'` with `exec` on the space's machine.
 - **Shipped mods used**: `workspace-chrome` (the footer, and the icons `branch`, `monitor`, `server`, `plus`, `chevron-down`, `chevron-right`, `search`, `spinner`, `pin`, `pin-off`, `clock`, `layers` and `check` that `drover-spaces`, `drover-agents` and `drover-tabs` load from `mods/workspace-chrome/`), `pane` (the pane header and `mods/pane/close.svg`), `files` and `changes` (the panel and `mods/files/file.svg`, `mods/changes/changes.svg`), `workspace-status`, `menu`, `new-menu`, `picker`, `machine-add`, and `toast` for notifications.
 - **herdr API**: `spaces`, `panes`, `agents`, `terminals`, `focused`, `machines`, `layout`, `theme`, `window`, `settings`, `updates`, `shared`, `setShared`, `setAgentOrder`, `run`, `exec`, `hc`, `watchFolder`, `openOverlay`, `closeOverlay`, `props`, `notify`, `nextCommand`, `appHome`, `home`, and gpui-base `InputState` / `Input` with tokens.
-  - Commands: `space.new`, `space.select`, `space.move`, `tab.new`, `tab.select`, `tab.move`, `tab.rename`, `tab.close`, `tab.next`, `tab.prev`, `pane.focus`, `terminal.peek`, `terminal.pin`, `terminal.park`, `terminal.keep`, `terminal.kill`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `layout.toggle`, `mod.open`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
+  - Commands: `space.new`, `space.select`, `space.move`, `tab.new`, `tab.select`, `tab.move`, `tab.rename`, `tab.close`, `tab.next`, `tab.prev`, `pane.focus`, `terminal.peek`, `terminal.pin`, `terminal.park`, `terminal.keep`, `terminal.kill`, `terminal.send_key`, `layout.resize`, `layout.select`, `layout.show`, `layout.hide`, `layout.toggle`, `mod.open`, `pane.split`, `pane.close`, `pane.zoom`, `pane.go`, `pane.resize`, `pane.rename`, `space.rename`, `space.close`, `app.settings`, `window.minimize`, `window.maximize`, `window.close`.
 - **Programs**: see Watch out.
 - **Art**: no art of its own. `drover-chrome` and `drover-tabs` carry copies of the shipped icons (Lucide-style SVGs) and the Windows window button glyphs.
 
@@ -154,23 +207,25 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
   - `drover-spaces` runs `git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch`, `git rev-parse --show-toplevel` and `git rev-parse --path-format=absolute --git-common-dir` in each space's folder, on that space's machine (`exec` with `on`). It runs `hc machine ls --json` every 15 s, and `hc machine rm` then `hc machine add` when you click Connect on a rebuilt machine. It watches local repos' `.git` folders with `watchFolder`.
   - `drover-close-tab` runs `mkdir -p`, `sh -c 'printf …'` to write token files, and `sh -c 'nohup reap.sh …'`. `reap.sh` runs `sleep 1800`, `cat`, `herdr-app ls | grep`, `herdr-app do terminal.kill` and `rm`, with `~/.local/bin` added to its `PATH`.
   - `drover-reopen-tab` runs `~/.local/bin/herdr-app do …` and `rm -f`. On macOS an installed Herdr creates that symlink itself; elsewhere, or from a disk image, it may be missing and reopening fails.
+  - `drover-prefix`, only for ⌃B `e`, runs `sh -c` with `mktemp` and `hc read`, on the space's machine, and opens a pane running `$EDITOR` (or `vi`) on that file, which `rm -f` deletes when the editor quits.
   - Close and reopen keep state in `<app home>/data/tab-undo/` (one token file per parked terminal) and in `shared("tab-undo.closed")`.
 - **`reap.sh` must stay executable**, and it finds out whether a terminal is back on screen by grepping `herdr-app ls` for `"terminal": "<address>"`, which depends on that output's pretty-printed JSON. A parked terminal is only ended if this `sh` process lives through the 30 minutes.
 - **The keys are macOS only** (`cmd-`). They sit in `global`, so ⌘T and ⌘W replace Herdr's `tab.new` and `tab.close` in every layout, and ⌘⇧B does nothing in a layout without a node named `spaces`. Merge them into the person's `keys.json` and ask before replacing keys they use.
 - **Dragging a tab to another space doesn't work.** The comment in `drover-tabs` says the spaces list reads `tab.drag` for that, but `drover-spaces` never reads it, and moving a tab to another space needs `tab.move` with `space`, which 0.1.12 doesn't have. Only reordering within a space works.
 - **The drag follows the pointer only over the tab bar.** `drover-tabs` checks for `on_window_mouse_move`, which released Herdr doesn't have, and falls back to the bar's own moves. A build doesn't need the window-wide branch.
 - **⌃⌘←, ⌃⌘→ and ⌃⌘= are exact only for panes side by side.** Mods can't see how a tab is split, so the weights assume every pane in the tab shares one row or one column. In a nested split the sizes come out roughly right at best. If you drag a divider, the next step starts from the last size these keys set, not from what you dragged to.
+- **⌃B no longer reaches programs directly.** Shells (back one character), tmux and Claude Code (run in the background) all use it; with Drover they get it from ⌃B ⌃B, as in console Herdr. It is bound in `layout:drover` only, so other layouts leave it alone; remove it there to give it back.
 - **Only ⌘W can be undone.** The tab's `×` and the tab menu's Close end the tab's terminals at once.
 - **A tab with both terminals and mod panes** (a file or board opened as a pane) keeps its mod panes after ⌘W, since only terminals are parked. The dialog lists a mod pane as "panel".
 - **Reopened tabs lose their split layout**: every terminal after the first comes back to the right of it.
 - **The close dialog and the toast name an unnamed tab by its number** ("Close tab "2"?"), while the tab bar shows the program's title.
 - **Space tiles take the automatic avatar colors** from `shared("space.colors")`, which `drover-spaces` writes, so they stay gray until it has run once. `ICONS` names a `mods/drover-spaces/icons/` folder that isn't included. The two mods keep separate tables, so a color or logo added to one must be added to the other.
-- The keyboard mods do nothing unless opened as an overlay, so `herdr-app check` can load them safely.
+- The keyboard mods do nothing unless opened as an overlay, and `drover-prefix` draws nothing until a command wakes it, so `herdr-app check` can load them safely.
 - `gpui-kit.d.ts` and `jsconfig.json` in each mod folder are generated by Herdr; a build doesn't need to write them.
 
 ## Done when
 
-- `herdr-app check` passes for each of the thirteen `drover-*` mods, and `layout.switch {name: "drover"}` shows the sidebar (top row with no logo, Spaces, Agents, footer), the 47 px tab bar, the main panes and the status bar, with no errors in `herdr-app status`.
+- `herdr-app check` passes for each of the fourteen `drover-*` mods, and `layout.switch {name: "drover"}` shows the sidebar (top row with no logo, Spaces, Agents, footer), the 47 px tab bar, the main panes and the status bar, with no errors in `herdr-app status`.
 - A tab running Claude with the title "✳ fix login" reads "fix login" in the tab bar. A tab you named keeps its name.
 - Dragging the first tab past the second slides the second tab left, and releasing leaves the order swapped in `herdr-app ls`.
 - ⌘⇧\\ opens the filter. Typing `is:blocked` leaves only agents that need you, and `[` offers the space names; picking one turns it into a pill. Enter then ↓ moves the outline down the list, and Esc closes the filter and returns the keyboard to the pane.
@@ -179,6 +234,7 @@ A 440 × 190 dialog on `popover`, 18 px padding: `Close tab "{name}"?` at 15 px 
 - ⌘⌥P on a tab with an agent moves it under "Pinned" in the agents list; again, it moves back.
 - ⌘\\ from the filter puts the keyboard back in the terminal.
 - ⌘⇧B hides the Spaces list and shows it again.
+- ⌃B shows the PREFIX bar at the bottom left of the panes. Then `v` splits the pane side by side and the bar goes; ⌃B `h` moves back to the left pane; ⌃B ⌃B types `^B` at a `cat` prompt. ⌃B `?` opens Keybinds, and `/` `zoom` leaves only "prefix+z zoom pane". ⌃B `w` outlines the current space in the Spaces list, ↓ moves the outline, Enter opens that space. ⌃B `[`, `k` twice, `v`, `$`, `y` copies the line above the prompt.
 - In a tab split in two, ⌃⌘← twice leaves the focused pane at a quarter of the width, and ⌃⌘= evens it out again.
 - On a Herdr with `pressed_button` on mouse moves: dragging a file from Finder and holding it over an agent's row lights the row up, and after 0.6 s that agent's pane is shown. Moving off the row sooner cancels it.
 - Each space row in the Spaces list has its agents under it, a blocked one above a working one above a done one above an idle one.

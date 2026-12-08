@@ -12,6 +12,10 @@
     "cmd-shift-a": "mod.open:drover-agent-search"
   },
   "layout:drover": {
-    "cmd-shift-\\": "drover-agents.filter"
+    "cmd-shift-\\": "drover-agents.filter",
+    "ctrl-b": "drover-prefix.prefix"
+  },
+  "mod:drover-prefix": {
+    "ctrl-b": "drover-prefix.send"
   }
 }

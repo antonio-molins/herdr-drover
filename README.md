@@ -31,6 +31,15 @@ A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it a
   ⇧⌘A then Enter goes back to it, and doing it again flips back. The others follow
   in the same order as the Spaces list. Type to filter by agent, space, machine or
   program; ↑/↓ (or ⌃N/⌃P) to move, Enter to go, Esc to close.
+- **⌃B, as in console Herdr.** ⌃B brings up console Herdr's PREFIX bar at the
+  bottom of the panes, and then its keys work: `v` splits side by side, `-` below,
+  `c` opens a tab, `h`/`j`/`k`/`l` move between panes, `z` zooms, `x` closes, `e`
+  opens the pane's history in your editor, and so on. `w` (NAVIGATE), `r`
+  (RESIZE) and `[` (COPY, a vi-style cursor to select and copy from the history)
+  each have console Herdr's bar too, and `?` opens its keybinds panel. ⌃B ⌃B
+  sends ⌃B to the program.
+
+![⌃B prefix bar](prefix-bar.png)
 
 ![Agent search](agent-search.png)
 
@@ -55,6 +64,7 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 | ⌘⇧T | Reopen the last closed tab, with its agents still running |
 | ⌘⌥P | Pin or unpin the tab's agent at the top of the agent list |
 | ⇧⌘A | Search every agent in every space and machine. Enter right away goes back to the previous agent |
+| ⌃B, then a key | Console Herdr's prefix keys, with its bars: `v` split, `-` split below, `c` tab, `h j k l` move, `w` navigate, `[` copy, `r` resize, `?` all of them. ⌃B ⌃B sends ⌃B to the program |
 | ⌘\\ | Put the keyboard back in the tab's terminal |
 | ⌘⇧\\ | Filter the agent list: `[space]`, `is:blocked`, `@machine` or any text |
 | ⌘⇧B | Show or hide the spaces list |
@@ -63,6 +73,10 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 
 The keys are for macOS only. On Linux or Windows, change `cmd` to `ctrl` and pick
 keys that don't clash with your terminal.
+
+⌃B no longer goes straight to your programs: shells use it to go back one character,
+and Claude Code to run a command in the background. They get it with ⌃B ⌃B, or drop
+`ctrl-b` from the `layout:drover` section of `keys.json` to give it back to them.
 
 ## On your phone
 
@@ -85,7 +99,10 @@ Some of these mods run programs on your machine:
 
 Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. The agents
 you visit are remembered, most recent first, in Herdr's shared state
-(`agents.recent`, at most 50). `drover-agent-search` runs no programs. None of the
+(`agents.recent`, at most 50). `drover-agent-search` runs no programs.
+`drover-prefix` runs `sh`, `mktemp` and `hc read` only for ⌃B `e`, which saves the
+pane's history to a temporary file and opens it in `$EDITOR`; the file is deleted
+when the editor quits. None of the
 mods make web requests.
 
 If the Files and Changes buttons are missing from the top bar, Herdr's welcome
@@ -115,4 +132,4 @@ folder is later removed stays behind as an empty panel.
 Apache-2.0. `drover-chrome`, `drover-spaces`, `drover-agents` and `drover-tabs`
 are modified copies of mods that ship with [Herdr](https://herdr.dev), which is
 also Apache-2.0; [RECIPE.md](RECIPE.md) lists what changed in each.
-`drover-agent-search` is new in this fork.
+`drover-agent-search` and `drover-prefix` are new in this fork.
