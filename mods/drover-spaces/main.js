@@ -385,6 +385,8 @@ export default class Spaces extends View {
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const agent = shared("agent.drag");
     const dropHere = Boolean(agent) && agent.space !== w.id && (agent.machine ?? null) === (w.machine ?? null);
+    // Ctrl-B w (drover-prefix's navigate mode) moves this cursor; Enter opens the space.
+    const navHere = shared("spaces.nav") === w.id;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -395,6 +397,7 @@ export default class Spaces extends View {
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(navHere, (el) => el.bg(t.selected).border(1).border_color(t.accent))
       // An agent dragged from the agents list can be dropped here, on its own machine.
       .when(dropHere, (el) => el.hover((s) => s.bg(t.selected).border(1).border_color(t.accent)))
       .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
@@ -487,6 +490,7 @@ export default class Spaces extends View {
       .gap(4)
       .when(w.active, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
+      .when(shared("spaces.nav") === w.id, (el) => el.border(1).border_color(t.accent))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
       .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));

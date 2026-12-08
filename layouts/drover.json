@@ -166,7 +166,17 @@
             }
           ],
           "padding": 8,
-          "gap": 8
+          "gap": 8,
+          "floating": [
+            {
+              "id": "prefix-bar",
+              "content": {
+                "mod": "drover-prefix"
+              },
+              "edge": "bottom",
+              "align": "start"
+            }
+          ]
         },
         {
           "id": "status",
