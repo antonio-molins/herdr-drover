@@ -69,7 +69,8 @@ export default class Prefix extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.mode = null; // null | prefix | navigate | resize | copy | keys
-    this.grace = 0;
+    this.had = false; // the bar has had the keyboard since its mode began
+    this.moving = null; // { from: pane } while a navigate-mode move between panes lands
     if (props()?.view === "keys") return this.initKeys(cx);
     if (props()?.overlay) return closeOverlay(props().overlay); // opened some other way: nothing to show
     cx.spawn(async (cx) => {
@@ -85,16 +86,36 @@ export default class Prefix extends View {
         cx.notify();
       }
     });
-    // Leave the mode when the keyboard goes elsewhere (a click on a pane, say).
-    cx.timer.every(250, () => {
-      if (!this.mode || Date.now() < this.grace) return;
-      if (!this.handle.is_focused()) {
-        if (this.mode === "navigate") setNav(null);
-        this.clearCopy();
-        this.mode = null;
-        cx.notify();
+  }
+
+  // Run from render, which Herdr repeats whenever focus moves: leave the mode
+  // once the keyboard has gone elsewhere (a click on a pane, say), as console
+  // Herdr does. Until the bar has had the keyboard, it asks for it again.
+  checkKeyboard() {
+    if (!this.mode) return;
+    const pane = focused()?.pane ?? null;
+    if (this.handle.is_focused()) {
+      this.had = true;
+      if (this.moving && pane !== this.moving.from) {
+        this.moving = null; // the move landed and the keyboard is back here
+        if (this.target && pane) Object.assign(this.target, { pane, terminal: focused()?.terminal ?? null });
       }
-    });
+      return;
+    }
+    if (this.moving || !this.had) {
+      if (this.moving && pane !== this.moving.from && this.target && pane) Object.assign(this.target, { pane, terminal: focused()?.terminal ?? null });
+      this.moving = null;
+      return this.handle.focus();
+    }
+    this.drop();
+  }
+
+  // End the mode where the keyboard already is (no pane.focus, unlike leave).
+  drop() {
+    if (this.mode === "navigate") setNav(null);
+    this.clearCopy();
+    this.mode = null;
+    this.moving = null;
   }
 
   // --- modes -------------------------------------------------------------
@@ -102,20 +123,12 @@ export default class Prefix extends View {
   enter(mode) {
     const f = focused();
     if (navId()) setNav(null);
-    if (!this.mode) this.target = { pane: f?.pane ?? null, terminal: f?.terminal ?? null, space: f?.space ?? null, tab: f?.tab ?? null };
+    if (!this.mode) {
+      this.target = { pane: f?.pane ?? null, terminal: f?.terminal ?? null, space: f?.space ?? null, tab: f?.tab ?? null };
+      this.had = false;
+    }
     this.mode = mode;
-    this.hold();
     this.handle.focus();
-  }
-
-  // Keep the mode while a command moves the keyboard (pane.go and friends).
-  hold(ms = 400) {
-    this.grace = Date.now() + ms;
-  }
-
-  refocus(cx) {
-    this.hold();
-    cx.timer.after(40, () => this.handle.focus());
   }
 
   // Back to the pane; a command run after this acts on it.
@@ -239,6 +252,7 @@ export default class Prefix extends View {
   }
 
   navigateKey(e, ch, cx) {
+    const from = this.target?.pane ?? null;
     const sp = spaces();
     const at = Math.max(0, sp.findIndex((s) => s.id === navId()));
     const done = () => { setNav(null); this.mode = null; };
@@ -256,17 +270,20 @@ export default class Prefix extends View {
     if (ch === "?") { setNav(null); return this.keybinds(); }
     if (e.keystroke === "tab" || e.keystroke === "shift-tab") {
       this.cyclePane(e.keystroke === "tab" ? 1 : -1);
-      return this.refocus(cx);
+      return this.keepKeyboard(from);
     }
     const dir = DIRS[ch] ?? DIRS[e.key];
     if (dir) {
       run("pane.go", { direction: dir });
-      cx.timer.after(20, () => {
-        const f = focused();
-        if (this.target && f?.pane) Object.assign(this.target, { pane: f.pane, terminal: f.terminal });
-      });
-      return this.refocus(cx);
+      return this.keepKeyboard(from);
     }
+  }
+
+  // Navigate mode moves between panes, which takes the keyboard there. Take it
+  // back now; if the move lands later, the next render takes it back (moving).
+  keepKeyboard(from) {
+    this.moving = { from };
+    this.handle.focus();
   }
 
   // --- resize ------------------------------------------------------------
@@ -285,13 +302,18 @@ export default class Prefix extends View {
     this.mode = "copy";
     this.copy = { term, pos: null, anchor: null, search: null, last: null, rows: new Map() };
     run("terminal.select", { terminal: term, at: "cursor" });
-    cx.timer.after(40, () => {
-      if (!this.copy) return;
-      const sel = terminals().find((x) => x.address === term)?.selection;
-      this.copy.pos = sel?.end ?? { row: Math.max(0, this.total() - 1), col: 0 };
-      this.show();
-      cx.notify();
-    });
+    this.placeCursor();
+  }
+
+  // The copy cursor starts where the terminal's cursor is: the selection made at
+  // it. Read now, or by the render the new selection brings.
+  placeCursor() {
+    const c = this.copy;
+    if (!c || c.pos) return;
+    const sel = terminals().find((x) => x.address === c.term)?.selection;
+    if (!sel) return;
+    c.pos = sel.end;
+    this.show();
   }
 
   total() {
@@ -407,7 +429,8 @@ export default class Prefix extends View {
 
   copyKey(e, ch, cx) {
     const c = this.copy;
-    if (!c?.pos) return;
+    if (!c) return;
+    if (!c.pos) return e.key === "escape" || ch === "q" ? this.exitCopy() : undefined; // no cursor yet
     if (c.search) { // typing a search
       if (e.key === "escape") c.search = null;
       else if (e.key === "enter") {
@@ -464,6 +487,7 @@ export default class Prefix extends View {
   // --- keys --------------------------------------------------------------
 
   key(e, cx) {
+    this.moving = null; // a key here means the last move, if any, has settled
     if (e.keystroke === "ctrl-b") return; // arrives as the "send" command (keys.json)
     const ch = e.modifiers?.control || e.modifiers?.platform ? null : e.key_char;
     if (this.mode === "prefix") return e.key === "escape" ? this.leave() : this.prefixKey(e, ch, cx);
@@ -479,7 +503,6 @@ export default class Prefix extends View {
     this.filter = null; // null: not filtering
     this.top = 0;
     this.handle.focus();
-    cx.timer.after(50, () => this.handle.focus());
   }
 
   keysRows() {
@@ -518,6 +541,9 @@ export default class Prefix extends View {
   }
 
   renderKeys(t) {
+    // The dialog takes the keyboard when it opens; ask again until it has it.
+    if (this.handle.is_focused()) this.had = true;
+    else if (!this.had) this.handle.focus();
     const rows = this.keysRows();
     this.top = Math.min(this.top, Math.max(0, rows.length - KEYS_SHOWN));
     const shown = rows.slice(this.top, this.top + KEYS_SHOWN);
@@ -557,8 +583,12 @@ export default class Prefix extends View {
   render() {
     const t = theme();
     if (this.mode === "keys") return this.renderKeys(t);
+    this.checkKeyboard();
+    this.placeCursor();
     const root = div().id("drover-prefix").track_focus(this.handle)
-      .on_key_down((e, cx) => { this.key(e, cx); cx.stop_propagation(); cx.notify(); });
+      .on_key_down((e, cx) => { this.key(e, cx); cx.stop_propagation(); cx.notify(); })
+      // A click anywhere else ends the mode, as in console Herdr; the click puts the keyboard where it lands.
+      .on_mouse_down_out((_e, cx) => { if (this.mode) { this.drop(); cx.notify(); } });
     if (!this.mode) return root; // nothing drawn: the floating block hides
     const [label, hints] = BARS[this.mode];
     const c = this.copy;

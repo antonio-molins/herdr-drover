@@ -26,6 +26,8 @@ A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it a
   top bar reads machine › space › tab, so you can see where the agent runs.
 - **Icon-only Files and Changes buttons** in the top bar, with a git icon for
   Changes; hover for their names.
+- **Back to the tab you came from.** Closing the tab you're on shows the one you
+  were on before it, as in a browser, not its neighbor.
 - **⇧⌘A agent search**, like Chrome's tab search: a centered dialog listing every
   agent in every space and machine. The agent you were on before comes first, so
   ⇧⌘A then Enter goes back to it, and doing it again flips back. The others follow

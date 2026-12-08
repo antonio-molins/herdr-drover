@@ -51,6 +51,31 @@ export default class Tabs extends View {
     this.drag = null;
     this.widths = {};
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    this.recent = []; // tab ids, the one shown most recently first
+    this.shownTab = null; // { space, tab } at the last render
+  }
+
+  // Like a browser: when the tab you're on closes (⌘W, its ×, its last pane or
+  // shell ending), go back to the tab you were on before it in that space,
+  // rather than the neighbor Herdr picks. Local addition in this fork.
+  // Called from render, which Herdr runs again whenever the spaces change, so it
+  // sees every tab that gets shown and every one that goes away.
+  trackTabs(space) {
+    if (!space) return;
+    const ids = new Set(space.tabs.map((x) => x.id));
+    const cur = space.tabs.find((x) => x.active)?.id ?? null;
+    const prev = this.shownTab;
+    if (prev && prev.space === space.id && !ids.has(prev.tab) && cur) {
+      this.recent = this.recent.filter((id) => id !== prev.tab);
+      const back = this.recent.find((id) => ids.has(id));
+      if (back && back !== cur) {
+        this.shownTab = { space: space.id, tab: back };
+        run("tab.select", { id: back });
+        return;
+      }
+    }
+    if (cur && this.recent[0] !== cur) this.recent = [cur, ...this.recent.filter((id) => id !== cur)].slice(0, 200);
+    this.shownTab = cur ? { space: space.id, tab: cur } : null;
   }
 
   // The side panel is remembered per space: switching shows that space's choice
@@ -155,6 +180,7 @@ export default class Tabs extends View {
   render() {
     const t = theme();
     const space = spaces().find(p => p.active);
+    this.trackTabs(space);
     const shown = space?.tabs ?? [];
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
