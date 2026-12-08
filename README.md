@@ -20,7 +20,10 @@ A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it a
   view (upstream now only groups by space), with the sort button to switch.
   Idle starts folded, so the list leads with what needs attention.
 - **Space colors everywhere.** Agent rows show their space as a tile in the
-  space's own color, instead of a gray tile and the space's name.
+  space's own color, instead of a gray tile and the space's name. The top bar's
+  space tile uses that color too.
+- **Machine in the top bar.** Once you have a machine besides this computer, the
+  top bar reads machine › space › tab, so you can see where the agent runs.
 - **Icon-only Files and Changes buttons** in the top bar, with a git icon for
   Changes; hover for their names.
 - **⇧⌘A agent search**, like Chrome's tab search: a centered dialog listing every
