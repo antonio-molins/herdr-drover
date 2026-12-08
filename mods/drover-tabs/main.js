@@ -1,15 +1,23 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, home } from "herdr";
+import { spaces, panes, machines, run, openOverlay, theme, window, shared, setShared, layout, settings, home } from "herdr";
 
 // Space logos and colors, the same ones the drover-spaces sidebar uses.
 const SPACE_ICONS = {}; // the same table as ICONS in drover-spaces
 const SPACE_COLORS = {}; // a fixed color per space name, e.g. { myproject: "#eddd68" }
-function spaceIcon(t, name, size) {
+// The avatar color drover-spaces keeps per space id in shared "space.colors"
+// (local change: upstream draws this tile gray).
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+function spaceFill(t, id) {
+  if (!id) return null;
+  const c = (shared("space.colors") ?? {})[id] ?? "ansi6";
+  return c.startsWith("#") ? c : MARK[c] ?? t[c] ?? null;
+}
+function spaceIcon(t, name, size, id) {
   const key = (name ?? "").toLowerCase();
   if (SPACE_ICONS[key]) return image(SPACE_ICONS[key]).size(size).flex_none().rounded(Math.round(size / 4));
   const letter = (name ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?";
-  return div().size(size).flex_none().rounded(Math.round(size / 4)).bg(SPACE_COLORS[key] ?? t.dim)
+  return div().size(size).flex_none().rounded(Math.round(size / 4)).bg(SPACE_COLORS[key] ?? spaceFill(t, id) ?? t.dim)
     .flex().items_center().justify_center().text_size(Math.round(size * 0.62)).font_semibold().text_color("#ffffff").child(letter);
 }
 
@@ -236,10 +244,16 @@ export default class Tabs extends View {
       const name = tabName(c, pane), program = pane?.program;
       const h = home(), cwd = pane?.cwd ?? "";
       const folder = h && cwd.startsWith(h) ? "~" + cwd.slice(h.length) : cwd;
+      const multiMachine = machines().some(m => m.name) || spaces().some(s => s.machine);
       return h_flex().id("tab-title").flex_1().min_w(0).h(29).gap(7).items_center().text_size(12.8)
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .child(spaceIcon(t, space.name, 15))
+        // With another machine about, say which one the space is on (local change).
+        .when(multiMachine, el => el
+          .child(svg(`mods/workspace-chrome/${space.machine ? "server" : "monitor"}.svg`).size(13).flex_none().text_color(t.dim))
+          .child(div().flex_none().text_color(t.muted).child(space.machine ?? "This computer"))
+          .child(div().flex_none().text_color(t.dim).child("›")))
+        .child(spaceIcon(t, space.name, 15, space.id))
         .child(div().flex_none().text_color(t.muted).child(space.name))
         .child(div().flex_none().text_color(t.dim).child("\u203a"))
         .when(Boolean(program?.icon) && !/^\p{Extended_Pictographic}/u.test(name), el => el.child(program.tint ? svg(program.icon).size(14).flex_none().text_color(t.muted) : image(program.icon).size(14).flex_none()))
