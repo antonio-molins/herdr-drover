@@ -134,8 +134,7 @@ const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
-// Grouped by space is the only view now; the priority code stays for an older shared setting but is never chosen.
-const sortOf = () => SORTS[1];
+const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -156,11 +155,21 @@ function icon(p, size, color) {
 // Space logos and colors, the same ones the drover-spaces sidebar uses.
 const SPACE_ICONS = {}; // the same table as ICONS in drover-spaces
 const SPACE_COLORS = {}; // a fixed color per space name, e.g. { myproject: "#eddd68" }
-function spaceIcon(t, name, size) {
+// The avatar color drover-spaces picked for a space (shared "space.colors", by
+// space id), so tiles here match the Spaces list (local change: upstream draws
+// them gray). Without an id (filter pills), the first space with that name.
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+function spaceFill(t, name, id) {
+  const sid = id ?? spaces().find((s) => s.name === name)?.id;
+  if (!sid) return null;
+  const c = (shared("space.colors") ?? {})[sid] ?? "ansi6";
+  return c.startsWith("#") ? c : MARK[c] ?? t[c] ?? null;
+}
+function spaceIcon(t, name, size, id) {
   const key = (name ?? "").toLowerCase();
   if (SPACE_ICONS[key]) return image(SPACE_ICONS[key]).size(size).flex_none().rounded(Math.round(size / 4));
   const letter = (name ?? "?").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?";
-  return div().size(size).flex_none().rounded(Math.round(size / 4)).bg(SPACE_COLORS[key] ?? t.dim)
+  return div().size(size).flex_none().rounded(Math.round(size / 4)).bg(SPACE_COLORS[key] ?? spaceFill(t, name, id) ?? t.dim)
     .flex().items_center().justify_center().text_size(Math.round(size * 0.62)).font_semibold().text_color("#ffffff").child(letter);
 }
 
@@ -247,7 +256,9 @@ const chipText = (kind, name) => (kind === "host" ? `@${name}` : kind === "statu
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu || props()?.rowMenu) return;
-    this.folded = new Set();
+    // Idle starts folded, so the list leads with what needs you, is done or is
+    // working (local change; upstream starts with every section open).
+    this.folded = new Set(["sec-1"]);
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
@@ -460,6 +471,18 @@ export default class Agents extends View {
     this.pendingPins = pending;
     if (pending.length) localStorage.setItem("pins", JSON.stringify(pending));
     else localStorage.removeItem("pins");
+  }
+
+  // The agents you've been on, most recent first, in shared "agents.recent" (at
+  // most 50; agents that are gone drop out). drover-agent-search reads it so
+  // that cmd-shift-a then Enter goes back to the previous agent, like Chrome.
+  // Local addition, not upstream.
+  recordRecent(list) {
+    const cur = list.find((a) => a.focused)?.address;
+    const recent = shared("agents.recent") ?? [];
+    if (!cur || recent[0] === cur) return;
+    const live = new Set(list.map((a) => a.address));
+    setShared("agents.recent", [cur, ...recent.filter((x) => x !== cur && live.has(x))].slice(0, 50));
   }
 
   // Herdr's own time for the last state change; the mod's stamp only for cores that omit it.
@@ -725,6 +748,7 @@ export default class Agents extends View {
     const now = Date.now();
     this.track(list, now);
     this.hold(list);
+    this.recordRecent(list);
     const byPriority = sort.id === "priority";
     const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
     const rankOf = (a) => urgency.get(a.address);
@@ -905,9 +929,10 @@ export default class Agents extends View {
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
       // Under a space header the space goes without saying; an automatic tab number says nothing.
-      // Without a space header above (priority, pinned) the row names its space.
+      // Without a space header above (priority, pinned) the row shows its space's
+      // colored tile, not its name (local change: upstream reads "space · agent").
       const full = byPriority || isPinned;
-      let name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
+      let name = more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       // A tab named "🛟 support" gives its agent that emoji as an icon.
       const em = (label(a) || "").match(EMOJI);
       if (em && name.startsWith(em[1])) name = name.slice(em[0].length) || name;
@@ -939,7 +964,7 @@ export default class Agents extends View {
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .when(Boolean(own), el => el.child(own))
-        .when(!own && full, el => el.child(spaceIcon(t, a.space_name, 16)))
+        .when(!own && full, el => el.child(spaceIcon(t, a.space_name, 16, a.space)))
         .when(!own && !full && Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
@@ -947,8 +972,7 @@ export default class Agents extends View {
             cx.notify();
           })).child(pic)))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
-          .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
-          .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
+          .child(div().min_w(0).max_w(200).truncate().text_color(idle ? t.muted : t.foreground).child(name)))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
@@ -975,14 +999,14 @@ export default class Agents extends View {
       .on_hover((on, cx) => { this.aim(x.space, on, cx); this.aimRow(x.tab, x.space, on, cx); })
       .when(Boolean(lifted) && this.over === x.tab, (el) => dropLine(el, x.tab))
       .child(icon(x.program, 16, t.dim) ?? div().w(16).flex_none())
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(byPriority ? `${x.space_name} \u00b7 ${x.title}` : x.title));
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(x.title));
 
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     // Every group after the first gets a hairline above it, so spaces read as blocks.
     const spaceLifted = this.sdrag?.lifted ? this.sdrag.sid : null;
     const spaceIdx = (id) => spaces().findIndex((s) => s.id === id);
     const header = (g, gi) => {
-      const open = !this.folded.has(g.id);
+      const open = filtering || !this.folded.has(g.id);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
       const line = h_flex()
         .id(g.id)
@@ -1007,7 +1031,7 @@ export default class Agents extends View {
           open ? this.folded.add(g.id) : this.folded.delete(g.id);
           cx.notify();
         })
-        .when(Boolean(g.space), (el) => el.child(spaceIcon(t, g.label, 16)))
+        .when(Boolean(g.space), (el) => el.child(spaceIcon(t, g.label, 16, g.sid)))
         .child(div().truncate().text_color(t[g.status] ?? t.foreground).child(g.label))
         .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length + g.plain.length))))
         .child(div().flex_1())
@@ -1021,7 +1045,8 @@ export default class Agents extends View {
     };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g, gi) => [header(g, gi), ...(this.folded.has(g.id) ? [] : [...g.members.flatMap(withKids), ...g.plain.map(plainRow)])]);
+      // A filter shows its matches even in folded sections.
+      : groups.flatMap((g, gi) => [header(g, gi), ...(this.folded.has(g.id) && !filtering ? [] : [...g.members.flatMap(withKids), ...g.plain.map(plainRow)])]);
 
     // The lifted agent follows the pointer as a copy of its row, saying where it would go.
     const ghost = () => {
@@ -1030,7 +1055,7 @@ export default class Agents extends View {
       const top = Math.max(0, Math.min((d.height ?? 400) - 32, (d.at ?? 0) - d.grab));
       return h_flex().id("ag-ghost").absolute().left(8).right(8).top(top).h(32).px(10).gap(8).items_center().rounded(8)
         .bg(t.raised).border(1).border_color(where ? t.accent : t.border).shadow_lg().opacity(0.95)
-        .when(Boolean(a), (el) => el.child(spaceIcon(t, a.space_name, 16)))
+        .when(Boolean(a), (el) => el.child(spaceIcon(t, a.space_name, 16, a.space)))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(a ? (label(a) || a.title || a.program?.name || "") : ""))
         .child(div().flex_none().text_size(11).text_color(where ? t.foreground : t.dim).child(where ? `\u2192 ${where}` : "Drop on a space"));
     };
@@ -1075,7 +1100,15 @@ export default class Agents extends View {
                   cx.notify();
                 })
                 .child(svg("mods/workspace-chrome/search.svg").size(14)))
-
+              .child(
+              div()
+                .id("ag-sort")
+                .text_size(11)
+                .text_color(t.dim)
+                .hover((s) => s.text_color(t.foreground))
+                .on_click(() => openOverlay({ mod: "drover-agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+                .tooltip(`Sort agents: ${sort.label}`)
+                .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14))),
             ),
         ),
       )

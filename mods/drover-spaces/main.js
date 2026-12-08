@@ -1,11 +1,36 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// its first terminal is in now, only where unusual: branch, ahead/behind. Under each
+// space, its agents in tab order with their status (local change: upstream leaves
+// agents to the agents list). Click to switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+
+// An agent's name as the agents list shows it: the tab's name, or for an unnamed
+// tab the title its program set (leading glyphs dropped); a bare tab number gives
+// way to the program's name.
+const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+function agentName(a, tab, ps) {
+  const mine = ps.filter((p) => p.tab === a.tab && p.terminal);
+  const l = mine.find((p) => p.program?.agent) ?? mine.find((p) => p.focused) ?? mine[0];
+  const prog = l?.program?.name;
+  const live = clean(l?.title);
+  const telling = live && live !== prog && !/^[~/]|^[A-Za-z]:\\/.test(live) && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
+  const name = tab ? ((tab.name === prog || !tab.named) && telling ? live : tab.name) : a.title || prog || "";
+  return /^\d+$/.test(name) ? a.program?.name || name : name;
+}
+
+const RANK = { blocked: 4, working: 3, done: 2, idle: 1 };
+
+// The same marks as the agents list: spinner, "!", dot, ring.
+function agentMark(t, a) {
+  if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
+  if (a.status === "blocked") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+  if (a.status === "done") return div().size(7).mx(3).flex_none().rounded(4).bg(t.done);
+  return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+}
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -280,7 +305,11 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const ag = collapsed ? [] : agents(), ps = collapsed ? [] : panes();
+    const cur = ag.find((a) => a.focused);
+    if (cur?.status === "done") this.heldDone = cur.address;
+    else if (!cur || cur.address !== this.heldDone || cur.status !== "idle") this.heldDone = null;
+    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t), ...this.agentRows(r, ag, ps, t)]);
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
       const layout = machines().find(k => k.name === m)?.layout;
@@ -288,7 +317,7 @@ export default class Spaces extends View {
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
     const loadingRow = m => div().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(8).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
-    if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
+    if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.flatMap(draw);
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
@@ -323,7 +352,7 @@ export default class Spaces extends View {
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));
       if (!collapsed && rebuilt) return [head];
-      return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
+      return [head, ...(folded ? [] : mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : empty])];
     });
   }
 
@@ -411,6 +440,42 @@ export default class Spaces extends View {
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
+  }
+
+  // A space's agents, indented under its name: icon, name, status. Click to go to its pane.
+  // Most urgent first (needs you, working, done, idle); in each, the one you were on
+  // latest first (shared "agents.recent", kept by drover-agents), then never-visited
+  // ones by their last status change. drover-agent-search uses the same order.
+  // A done agent you're looking at turns idle but keeps its place until you leave it.
+  agentRows({ w, tree }, ag, ps, t) {
+    const rank = (a) => (a.address === this.heldDone && a.status === "idle" ? RANK.done : RANK[a.status] ?? 0);
+    const visit = new Map((shared("agents.recent") ?? []).map((x, i) => [x, i]));
+    const seen = (a) => visit.get(a.address) ?? Infinity;
+    const mine = ag.filter((a) => a.space === w.id)
+      .sort((x, y) => rank(y) - rank(x) || (seen(x) - seen(y) || 0) || (y.since ?? 0) - (x.since ?? 0) || y.seq - x.seq);
+    return mine.map((a) => {
+      const tab = (w.tabs ?? []).find((c) => c.id === a.tab);
+      const p = a.program;
+      const pic = p?.icon ? (p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).w(14).h(14).flex_none()) : div().size(14).flex_none();
+      const idle = a.status === "idle" && !a.focused;
+      return h_flex()
+        .id(`space-agent-${a.address}`)
+        .h(26)
+        .flex_none()
+        .pl(tree ? 57 : 35)
+        .pr(8)
+        .gap(8)
+        .items_center()
+        .rounded(7)
+        .text_size(12.5)
+        .cursor_pointer()
+        .when(a.focused, (el) => el.bg(t.selected))
+        .when(!a.focused, (el) => el.hover((s) => s.bg(t.hover)))
+        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .child(pic)
+        .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(agentName(a, tab, ps)))
+        .child(agentMark(t, a));
+    });
   }
 
   compact({ w, i }, t) {

@@ -1,15 +1,39 @@
 # Drover
 
 A Herdr layout for running many agents at once. Unnamed tabs are called by the title
-the agent set (Claude's "✳ Fix the login redirect" reads "Fix the login redirect"),
-the sidebar holds your spaces above an agent list grouped by what needs you (drag an agent onto another space to move it there, or onto "New space" to give it its own), and a
-handful of keys make tabs behave the way they do in a browser.
+the agent set (Claude's "✳ Fix the login redirect" reads "Fix the login redirect").
+The sidebar lists your spaces, each with its agents under it, above an agent list
+grouped by what needs you (drag an agent onto another space to move it there, or
+onto "New space" to give it its own). ⇧⌘A searches every agent in every space and
+machine, and a handful of keys make tabs behave the way they do in a browser.
 
 ![Drover](preview.png)
 
+## This fork
+
+A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it adds:
+
+- **Agents under their spaces.** The Spaces list shows each space's agents below
+  it with their status, most urgent first: needs you, working, done, idle. In each
+  group, the agent you were on most recently comes first. Click one to go to it.
+- **Both agent views.** The Agents list keeps the Needs you / Done / Working / Idle
+  view (upstream now only groups by space), with the sort button to switch.
+  Idle starts folded, so the list leads with what needs attention.
+- **Space colors everywhere.** Agent rows show their space as a tile in the
+  space's own color, instead of a gray tile and the space's name.
+- **Icon-only Files and Changes buttons** in the top bar, with a git icon for
+  Changes; hover for their names.
+- **⇧⌘A agent search**, like Chrome's tab search: a centered dialog listing every
+  agent in every space and machine. The agent you were on before comes first, so
+  ⇧⌘A then Enter goes back to it, and doing it again flips back. The others follow
+  in the same order as the Spaces list. Type to filter by agent, space, machine or
+  program; ↑/↓ (or ⌃N/⌃P) to move, Enter to go, Esc to close.
+
+![Agent search](agent-search.png)
+
 ## Install
 
-Ask your agent in Herdr: "add the layout github.com/bborn/herdr-drover". It will
+Ask your agent in Herdr: "add the layout github.com/antonio-molins/herdr-drover". It will
 read [RECIPE.md](RECIPE.md), copy `layouts/` and `mods/` into your Herdr folder,
 merge `keys.json` into yours, and switch to it. Your own layout stays as it was, and
 `ctrl-shift-l` switches back.
@@ -27,6 +51,7 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 | ⌘W | Close the tab, after asking. Its terminals keep running for a while so you can bring it back |
 | ⌘⇧T | Reopen the last closed tab, with its agents still running |
 | ⌘⌥P | Pin or unpin the tab's agent at the top of the agent list |
+| ⇧⌘A | Search every agent in every space and machine. Enter right away goes back to the previous agent |
 | ⌘\\ | Put the keyboard back in the tab's terminal |
 | ⌘⇧\\ | Filter the agent list: `[space]`, `is:blocked`, `@machine` or any text |
 | ⌘⇧B | Show or hide the spaces list |
@@ -55,8 +80,14 @@ Some of these mods run programs on your machine:
   once the reopen window has passed.
 - `drover-reopen-tab` runs `~/.local/bin/herdr-app do` and `rm`.
 
-Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. None of
-the mods make web requests.
+Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. The agents
+you visit are remembered, most recent first, in Herdr's shared state
+(`agents.recent`, at most 50). `drover-agent-search` runs no programs. None of the
+mods make web requests.
+
+If the Files and Changes buttons are missing from the top bar, Herdr's welcome
+turned those panels off: they show only when the shared `workspace.panels` lists
+them. Running `app.welcome` again lets you pick them.
 
 ## Try it without installing
 
@@ -68,10 +99,17 @@ terminals aren't affected. `scripts/demo.sh stop` closes it and deletes its fold
 
 The spaces list and agent list can give each space a fixed logo and color: fill in
 `ICONS` and `SPACE_COLORS` near the top of `mods/drover-spaces/main.js`, and the
-same tables in `mods/drover-agents/main.js`.
+same tables in `mods/drover-agents/main.js`. Without them, every space gets an
+automatic color, and the agent list and agent search use it too.
+
+If you write a mod of your own, create its `mod.json` (with `"place": "none"` for an
+overlay) before its `main.js`. The first time Herdr sees a mod folder, it docks the
+mod into the shown layout unless `mod.json` says otherwise, and a docked copy whose
+folder is later removed stays behind as an empty panel.
 
 ## License
 
 Apache-2.0. `drover-chrome`, `drover-spaces`, `drover-agents` and `drover-tabs`
 are modified copies of mods that ship with [Herdr](https://herdr.dev), which is
 also Apache-2.0; [RECIPE.md](RECIPE.md) lists what changed in each.
+`drover-agent-search` is new in this fork.
