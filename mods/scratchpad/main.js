@@ -39,7 +39,7 @@ export default class Scratchpad extends View {
     this.flashGen = 0;
     this.saveGen = 0;
 
-    this.area = TextareaState.new({ placeholder: "Write a prompt…  Cmd+Enter drops it into the pane above, without sending" });
+    this.area = TextareaState.new({ placeholder: "Write a promptâ¦  Cmd+Enter drops it into the pane above, without sending" });
     this.area.set_soft_wrap(true);
     this.area.set_rows(ROWS);
     this.area.on("change", (_e, cx) => {
@@ -49,7 +49,7 @@ export default class Scratchpad extends View {
       if (e?.secondary) this.emit(cx);
     });
     this.area.on("focus", (_e, cx) => { this.hasFocus = true; this.register(); cx.notify(); });
-    this.area.on("blur", (_e, cx) => { this.hasFocus = false; this.cursor = this.area.selected_range(); this.saveNow(cx); cx.notify(); });
+    this.area.on("blur", (_e, cx) => { this.hasFocus = false; this.keepCursor(); this.saveNow(cx); cx.notify(); });
 
     if (!this.file) return;
     cx.spawn(async (cx) => {
@@ -116,6 +116,21 @@ export default class Scratchpad extends View {
     this.paneWasFocused = mine;
   }
 
+  // The cursor is kept in localStorage, which copies with the same props (the
+  // same terminal) share and which outlives the pane: closing the pad and
+  // opening it again puts the cursor back. null means "at the end".
+  get cursor() {
+    try { return JSON.parse(localStorage.getItem("cursor") ?? "null"); } catch { return null; }
+  }
+
+  setCursor(range) {
+    try { localStorage.setItem("cursor", JSON.stringify(range)); } catch { /* no storage: cursor goes to the end */ }
+  }
+
+  keepCursor() {
+    try { this.setCursor(this.area.selected_range()); } catch { /* state already released */ }
+  }
+
   // ---- which pane is this copy ------------------------------------------
 
   myPane() {
@@ -168,7 +183,7 @@ export default class Scratchpad extends View {
       if (this.area.value() === (before ?? "")) {
         this.saved = disk;
         this.area.set_value(disk ?? "");
-        this.cursor = null;
+        this.setCursor(null);
         return;
       }
       await writeTextFile(this.file, text, disk);
@@ -181,7 +196,7 @@ export default class Scratchpad extends View {
     if (disk === null || disk === this.saved) return;
     const unsaved = this.area.value() !== (this.saved ?? "");
     this.saved = disk;
-    if (!unsaved) { this.area.set_value(disk); this.cursor = null; }
+    if (!unsaved) { this.area.set_value(disk); this.setCursor(null); }
   }
 
   // ---- actions ------------------------------------------------------------
@@ -246,6 +261,7 @@ export default class Scratchpad extends View {
 
   close_(cx) {
     const pane = this.myPane();
+    this.keepCursor();
     this.saveNow(cx);
     this.area.blur();
     const owner = this.owner();
@@ -259,6 +275,7 @@ export default class Scratchpad extends View {
   }
 
   async close() {
+    if (this.loaded) this.keepCursor(); // closed by ⌘⇧S, which closes the pane directly
     const text = this.area?.value();
     if (this.loaded && this.file && text !== undefined && text !== (this.saved ?? "")) await this.write(text);
   }
@@ -292,8 +309,8 @@ export default class Scratchpad extends View {
     const s = settings();
     const owner = this.owner();
     const who = owner?.app ?? owner?.name ?? (owner?.title !== this.terminal ? owner?.title : null);
-    const target = owner ? `→ ${who ? `${who}·` : ""}${this.terminal}` : "its pane is gone";
-    const hint = this.lastWiped !== null ? "Cmd+Enter send · Ctrl+Z undo · Esc close" : "Cmd+Enter send · Esc close";
+    const target = owner ? `â ${who ? `${who}Â·` : ""}${this.terminal}` : "its pane is gone";
+    const hint = this.lastWiped !== null ? "Cmd+Enter send Â· Ctrl+Z undo Â· Esc close" : "Cmd+Enter send Â· Esc close";
     const fitting = this.needsFit();
     const text = Textarea.new(this.area).text_size(s.font_size ?? 13).font_family(s.font_family ?? "Menlo");
     return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground)
