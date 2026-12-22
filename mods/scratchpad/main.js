@@ -39,7 +39,7 @@ export default class Scratchpad extends View {
     this.flashGen = 0;
     this.saveGen = 0;
 
-    this.area = TextareaState.new({ placeholder: "Write a promptâ¦  Cmd+Enter drops it into the pane above, without sending" });
+    this.area = TextareaState.new({ placeholder: "Write a prompt…  Cmd+Enter drops it into the pane above, without sending" });
     this.area.set_soft_wrap(true);
     this.area.set_rows(ROWS);
     this.area.on("change", (_e, cx) => {
@@ -274,6 +274,26 @@ export default class Scratchpad extends View {
     }
   }
 
+  // When the pad's pane is gone (its program exited, or it was closed), the pad
+  // closes too; its text stays on disk. Only once the pane has been seen, so a
+  // restart that brings terminals back late doesn't close it, and only if the
+  // pane is still missing half a second later.
+  followOwner(cx) {
+    if (this.owner()) { this.ownerSeen = true; return; }
+    if (!this.ownerSeen || this.orphanCheck) return;
+    this.orphanCheck = true;
+    cx.timer.after(500, () => {
+      this.orphanCheck = false;
+      if (this.owner()) return;
+      const pane = this.myPane();
+      if (!pane) return;
+      const map = { ...(shared(MAP) ?? {}) };
+      delete map[pane];
+      setShared(MAP, map);
+      run("pane.close", { pane });
+    });
+  }
+
   async close() {
     if (this.loaded) this.keepCursor(); // closed by ⌘⇧S, which closes the pane directly
     const text = this.area?.value();
@@ -294,23 +314,33 @@ export default class Scratchpad extends View {
     if (!this.rootH || !this.textH || !this.needsFit()) return;
     const pane = this.myPane();
     const delta = Math.round(this.rootH - (this.textH + PAD * 2 + BAR));
-    this.fitTries = (this.fitTries ?? 0) + 1;
+    // Each request to fit (opening, or a split below the pad) gets three tries.
+    if (!this.fitting) { this.fitting = true; this.fitTries = 0; }
+    this.fitTries += 1;
     if (Math.abs(delta) > 2 && this.fitTries <= 3) {
-      run("pane.resize", { pane, direction: "down", px: delta });
+      // pane.resize moves the named side's border outward. Move the border the
+      // pad shares with its pane above, whatever sits below the pad: down from
+      // that pane to shrink the pad, up from the pad to grow it.
+      const owner = this.owner();
+      if (delta > 0 && owner) run("pane.resize", { pane: owner.pane, direction: "down", px: delta });
+      else if (delta > 0) run("pane.resize", { pane, direction: "down", px: delta });
+      else run("pane.resize", { pane, direction: "up", px: -delta });
       return;
     }
+    this.fitting = false;
     setShared(FIT, (shared(FIT) ?? []).filter((p) => p !== pane));
     cx.notify();
   }
 
   render(cx) {
     if (this.loaded) this.followFocus(cx);
+    this.followOwner(cx);
     const t = theme();
     const s = settings();
     const owner = this.owner();
     const who = owner?.app ?? owner?.name ?? (owner?.title !== this.terminal ? owner?.title : null);
-    const target = owner ? `â ${who ? `${who}Â·` : ""}${this.terminal}` : "its pane is gone";
-    const hint = this.lastWiped !== null ? "Cmd+Enter send Â· Ctrl+Z undo Â· Esc close" : "Cmd+Enter send Â· Esc close";
+    const target = owner ? `→ ${who ? `${who}·` : ""}${this.terminal}` : "its pane is gone";
+    const hint = this.lastWiped !== null ? "Cmd+Enter send · Ctrl+Z undo · Esc close" : "Cmd+Enter send · Esc close";
     const fitting = this.needsFit();
     const text = Textarea.new(this.area).text_size(s.font_size ?? 13).font_family(s.font_family ?? "Menlo");
     return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground)
