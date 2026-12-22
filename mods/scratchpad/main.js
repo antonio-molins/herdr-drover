@@ -39,7 +39,7 @@ export default class Scratchpad extends View {
     this.flashGen = 0;
     this.saveGen = 0;
 
-    this.area = TextareaState.new({ placeholder: "Write a promptâ¦  Cmd+Enter drops it into the pane above, without sending" });
+    this.area = TextareaState.new({ placeholder: "Write a prompt…  Cmd+Enter drops it into the pane above, without sending" });
     this.area.set_soft_wrap(true);
     this.area.set_rows(ROWS);
     this.area.on("change", (_e, cx) => {
@@ -309,8 +309,8 @@ export default class Scratchpad extends View {
     const s = settings();
     const owner = this.owner();
     const who = owner?.app ?? owner?.name ?? (owner?.title !== this.terminal ? owner?.title : null);
-    const target = owner ? `â ${who ? `${who}Â·` : ""}${this.terminal}` : "its pane is gone";
-    const hint = this.lastWiped !== null ? "Cmd+Enter send Â· Ctrl+Z undo Â· Esc close" : "Cmd+Enter send Â· Esc close";
+    const target = owner ? `→ ${who ? `${who}·` : ""}${this.terminal}` : "its pane is gone";
+    const hint = this.lastWiped !== null ? "Cmd+Enter send · Ctrl+Z undo · Esc close" : "Cmd+Enter send · Esc close";
     const fitting = this.needsFit();
     const text = Textarea.new(this.area).text_size(s.font_size ?? 13).font_family(s.font_family ?? "Menlo");
     return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground)
