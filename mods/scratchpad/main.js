@@ -274,6 +274,26 @@ export default class Scratchpad extends View {
     }
   }
 
+  // When the pad's pane is gone (its program exited, or it was closed), the pad
+  // closes too; its text stays on disk. Only once the pane has been seen, so a
+  // restart that brings terminals back late doesn't close it, and only if the
+  // pane is still missing half a second later.
+  followOwner(cx) {
+    if (this.owner()) { this.ownerSeen = true; return; }
+    if (!this.ownerSeen || this.orphanCheck) return;
+    this.orphanCheck = true;
+    cx.timer.after(500, () => {
+      this.orphanCheck = false;
+      if (this.owner()) return;
+      const pane = this.myPane();
+      if (!pane) return;
+      const map = { ...(shared(MAP) ?? {}) };
+      delete map[pane];
+      setShared(MAP, map);
+      run("pane.close", { pane });
+    });
+  }
+
   async close() {
     if (this.loaded) this.keepCursor(); // closed by ⌘⇧S, which closes the pane directly
     const text = this.area?.value();
@@ -314,6 +334,7 @@ export default class Scratchpad extends View {
 
   render(cx) {
     if (this.loaded) this.followFocus(cx);
+    this.followOwner(cx);
     const t = theme();
     const s = settings();
     const owner = this.owner();

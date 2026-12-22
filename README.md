@@ -83,7 +83,7 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 | ⌘⇧S | Open the focused pane's scratchpad below it, go to it if it's open, close it if you're in it. Works in any layout |
 | ⌘D / ⌘⇧D | Split the pane right / down, as Herdr's own keys do. If the pane has its scratchpad open, or you're in the pad, the pad closes first (⌘⇧S brings it back with its text). ⌃B `v` / `-` do the same |
 | ⌘Enter, in a scratchpad | Drop the text into the pane above without pressing Enter, and go there |
-| ⌃Z / ⌃K / Esc, in a scratchpad | Bring back the text you last sent / delete to the end of the line / close the pad (its text is kept) |
+| ⌃Z / ⌃K / Esc, in a scratchpad | Bring back the text you last sent / delete to the end of the line / close the pad (its text is kept). A pad also closes when its pane does |
 | ⌘\\ | Put the keyboard back in the tab's terminal |
 | ⌘⇧\\ | Filter the agent list: `[space]`, `is:blocked`, `@machine` or any text |
 | ⌘⇧B | Show or hide the spaces list |
