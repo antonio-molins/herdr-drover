@@ -186,7 +186,7 @@ export default class Tabs extends View {
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     const item = (c, i, floating = false) => {
-      const pane = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
+      const pane = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id && !p.mod) ?? panes().find(p => p.tab === c.id);
       const program = pane?.program;
       const name = tabName(c, pane);
       return h_flex().id(`tab-${c.id}`).relative().left(floating ? 0 : this.offset(shown, i)).when(!floating && !!this.drag?.lifted, el => el.transition("left", SLIDE)).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
@@ -266,7 +266,13 @@ export default class Tabs extends View {
       const c = shown.find(x => x.active);
       if (!c) return div().flex_1();
       const tabPanes = panes().filter(p => p.tab === c.id);
-      const pane = tabPanes.find(p => p.focused) ?? tabPanes.find(p => p.program?.agent) ?? tabPanes[0];
+      // A focused scratchpad names the tab after the pane it writes to; other mod
+      // panes (a file, a board) don't name it at all.
+      const focusedPane = tabPanes.find(p => p.focused);
+      const padOwner = focusedPane?.mod === "scratchpad"
+        ? tabPanes.find(p => p.terminal && p.terminal === (shared("scratchpad-panes") ?? {})[focusedPane.pane]) : null;
+      const pane = padOwner ?? (focusedPane && !focusedPane.mod ? focusedPane : null)
+        ?? tabPanes.find(p => p.program?.agent) ?? tabPanes.find(p => !p.mod) ?? tabPanes[0];
       const name = tabName(c, pane), program = pane?.program;
       const h = home(), cwd = pane?.cwd ?? "";
       const folder = h && cwd.startsWith(h) ? "~" + cwd.slice(h.length) : cwd;
