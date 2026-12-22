@@ -294,11 +294,20 @@ export default class Scratchpad extends View {
     if (!this.rootH || !this.textH || !this.needsFit()) return;
     const pane = this.myPane();
     const delta = Math.round(this.rootH - (this.textH + PAD * 2 + BAR));
-    this.fitTries = (this.fitTries ?? 0) + 1;
+    // Each request to fit (opening, or a split below the pad) gets three tries.
+    if (!this.fitting) { this.fitting = true; this.fitTries = 0; }
+    this.fitTries += 1;
     if (Math.abs(delta) > 2 && this.fitTries <= 3) {
-      run("pane.resize", { pane, direction: "down", px: delta });
+      // pane.resize moves the named side's border outward. Move the border the
+      // pad shares with its pane above, whatever sits below the pad: down from
+      // that pane to shrink the pad, up from the pad to grow it.
+      const owner = this.owner();
+      if (delta > 0 && owner) run("pane.resize", { pane: owner.pane, direction: "down", px: delta });
+      else if (delta > 0) run("pane.resize", { pane, direction: "down", px: delta });
+      else run("pane.resize", { pane, direction: "up", px: -delta });
       return;
     }
+    this.fitting = false;
     setShared(FIT, (shared(FIT) ?? []).filter((p) => p !== pane));
     cx.notify();
   }

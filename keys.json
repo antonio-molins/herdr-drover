@@ -10,7 +10,8 @@
     "ctrl-cmd-right": "mod.open:drover-pane-larger",
     "ctrl-cmd-=": "mod.open:drover-pane-even",
     "cmd-shift-a": "mod.open:drover-agent-search",
-    "cmd-shift-s": "mod.open:scratchpad-toggle"
+    "cmd-shift-s": "mod.open:scratchpad-toggle",
+    "cmd-shift-d": "mod.open:scratchpad-split"
   },
   "layout:drover": {
     "cmd-shift-\\": "drover-agents.filter",

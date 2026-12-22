@@ -229,7 +229,7 @@ export default class Prefix extends View {
       case "n": return this.then("tab.next");
       case "X": return this.then("mod.open", { name: "drover-close-tab" });
       case "v": return this.then("pane.split", { direction: "right" });
-      case "-": return this.then("pane.split", { direction: "down" });
+      case "-": return this.then("mod.open", { name: "scratchpad-split" }); // keeps a scratchpad under its pane
       case "x": return this.then("pane.close");
       case "P": return this.then("pane.rename");
       case "e": return this.editScrollback();
