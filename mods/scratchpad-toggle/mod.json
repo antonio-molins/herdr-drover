@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Toggle scratchpad",
+  "overlay": { "kind": "popup", "width": 1, "height": 1 },
+  "palette": [{ "title": "Toggle scratchpad", "command": "mod.open", "args": { "name": "scratchpad-toggle" }, "words": "notes prompt draft" }]
+}

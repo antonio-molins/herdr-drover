@@ -1,0 +1,60 @@
+// Clipboard swap (JXA, not a mod module) for the scratchpad's send, run with `osascript -l JavaScript`.
+//
+//   put <saved.plist> <text>   saves every clipboard item, then puts <text> on it,
+//                              marked transient so clipboard managers skip it
+//   restore <saved.plist>      puts the saved items back and deletes the file
+//
+// Herdr's only way to type text into a terminal without pressing Enter is
+// `terminal.paste`, which reads the clipboard; this keeps that invisible.
+
+ObjC.import("AppKit");
+
+function run(argv) {
+  const [cmd, file, text] = argv;
+  const pb = $.NSPasteboard.generalPasteboard;
+
+  if (cmd === "put") {
+    const saved = $.NSMutableArray.array;
+    const items = pb.pasteboardItems;
+    const n = items.isNil() ? 0 : items.count;
+    for (let i = 0; i < n; i++) {
+      const item = items.objectAtIndex(i);
+      const types = item.types;
+      const entry = $.NSMutableDictionary.dictionary;
+      for (let j = 0; j < types.count; j++) {
+        const type = types.objectAtIndex(j);
+        const data = item.dataForType(type);
+        if (!data.isNil()) entry.setObjectForKey(data, type);
+      }
+      saved.addObject(entry);
+    }
+    if (!saved.writeToFileAtomically($(file), true)) throw new Error("could not save the clipboard");
+    pb.clearContents;
+    pb.setStringForType($(text), $.NSPasteboardTypeString);
+    pb.setStringForType($(""), $("org.nspasteboard.TransientType"));
+    return "ok";
+  }
+
+  if (cmd === "restore") {
+    const saved = $.NSArray.arrayWithContentsOfFile($(file));
+    pb.clearContents;
+    if (!saved.isNil()) {
+      const items = $.NSMutableArray.array;
+      for (let i = 0; i < saved.count; i++) {
+        const entry = saved.objectAtIndex(i);
+        const item = $.NSPasteboardItem.alloc.init;
+        const keys = entry.allKeys;
+        for (let j = 0; j < keys.count; j++) {
+          const type = keys.objectAtIndex(j);
+          item.setDataForType(entry.objectForKey(type), type);
+        }
+        items.addObject(item);
+      }
+      if (items.count > 0) pb.writeObjects(items);
+    }
+    $.NSFileManager.defaultManager.removeItemAtPathError($(file), null);
+    return "ok";
+  }
+
+  throw new Error("usage: clip.js put <file> <text> | restore <file>");
+}
