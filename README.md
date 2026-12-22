@@ -65,7 +65,7 @@ merge `keys.json` into yours, and switch to it. Your own layout stays as it was,
 `ctrl-shift-l` switches back.
 
 To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, the
-`mods/drover-*`, `mods/scratchpad`, `mods/scratchpad-toggle` and `mods/scratchpad-split` folders to
+`mods/drover-*`, `mods/scratchpad`, `mods/scratchpad-toggle`, `mods/scratchpad-split` and `mods/scratchpad-split-right` folders to
 `~/.config/herdr-app/mods/`, merge the sections of
 `keys.json` into `~/.config/herdr-app/keys.json`, then run
 `herdr-app do layout.switch '{"name":"drover"}'`.
@@ -81,7 +81,7 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 | ⇧⌘A | Search every agent in every space and machine. Enter right away goes back to the previous agent |
 | ⌃B, then a key | Console Herdr's prefix keys, with its bars: `v` split, `-` split below, `c` tab, `h j k l` move, `w` navigate, `[` copy, `r` resize, `?` all of them. ⌃B ⌃B sends ⌃B to the program |
 | ⌘⇧S | Open the focused pane's scratchpad below it, go to it if it's open, close it if you're in it. Works in any layout |
-| ⌘⇧D | Split the pane down, as Herdr's own ⌘⇧D does, except that a pane with a scratchpad gets the new pane below its pad, so the pad stays right under its pane. ⌃B `-` does the same |
+| ⌘D / ⌘⇧D | Split the pane right / down, as Herdr's own keys do. If the pane has its scratchpad open, or you're in the pad, the pad closes first (⌘⇧S brings it back with its text). ⌃B `v` / `-` do the same |
 | ⌘Enter, in a scratchpad | Drop the text into the pane above without pressing Enter, and go there |
 | ⌃Z / ⌃K / Esc, in a scratchpad | Bring back the text you last sent / delete to the end of the line / close the pad (its text is kept) |
 | ⌘\\ | Put the keyboard back in the tab's terminal |
@@ -158,5 +158,5 @@ folder is later removed stays behind as an empty panel.
 Apache-2.0. `drover-chrome`, `drover-spaces`, `drover-agents` and `drover-tabs`
 are modified copies of mods that ship with [Herdr](https://herdr.dev), which is
 also Apache-2.0; [RECIPE.md](RECIPE.md) lists what changed in each.
-`drover-agent-search`, `drover-prefix`, `scratchpad`, `scratchpad-toggle` and
-`scratchpad-split` are new in this fork.
+`drover-agent-search`, `drover-prefix`, `scratchpad`, `scratchpad-toggle`,
+`scratchpad-split` and `scratchpad-split-right` are new in this fork.

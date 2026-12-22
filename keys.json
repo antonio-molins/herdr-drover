@@ -11,6 +11,7 @@
     "ctrl-cmd-=": "mod.open:drover-pane-even",
     "cmd-shift-a": "mod.open:drover-agent-search",
     "cmd-shift-s": "mod.open:scratchpad-toggle",
+    "cmd-d": "mod.open:scratchpad-split-right",
     "cmd-shift-d": "mod.open:scratchpad-split"
   },
   "layout:drover": {

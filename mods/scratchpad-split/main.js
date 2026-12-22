@@ -1,46 +1,37 @@
-// Cmd+Shift+D (and ⌃B -): split the focused pane down. When that pane has a
-// scratchpad below it, the new pane goes below the pad instead, so the pad stays
-// right under the pane it writes to; the pane and the new one then get even
-// sizes and the pad refits to five lines. Without a pad it's a plain split.
+// ⌘⇧D and ⌃B -: split the focused pane down, as Herdr's own split does. If that pane has
+// a scratchpad open, or you're in the pad, the pad closes first (its text is
+// kept; ⌘⇧S brings it back), so the split is the plain one from the pane.
 
 import { View, div } from "gpui-kit";
 import { run, props, closeOverlay, focused, panes, shared, setShared } from "herdr";
 
 const MAP = "scratchpad-panes";
-const FIT = "scratchpad-fit";
+const DIRECTION = "down";
 
 export default class ScratchpadSplit extends View {
-  init(_props, cx) {
+  init() {
     const overlay = props()?.overlay;
     if (!overlay) return; // herdr-app check loads it without opening it
+    closeOverlay(overlay);
 
-    const f = focused();
-    const before = panes();
-    const here = before.find((p) => p.pane === f?.pane);
+    const all = panes();
+    const here = all.find((p) => p.pane === focused()?.pane);
     const map = shared(MAP) ?? {};
-    const pad = here?.terminal
-      ? Object.keys(map).find((id) => map[id] === here.terminal && before.some((p) => p.pane === id && p.mod === "scratchpad"))
-      : null;
-    if (!pad) {
-      closeOverlay(overlay);
-      run("pane.split", { direction: "down" });
-      return;
+    let pad = null;
+    let pane = here;
+    if (here?.mod === "scratchpad") {
+      pad = here.pane;
+      pane = all.find((p) => p.terminal && p.terminal === map[pad]);
+    } else if (here?.terminal) {
+      pad = Object.keys(map).find((id) => map[id] === here.terminal && all.some((p) => p.pane === id)) ?? null;
     }
-
-    const live = new Set(before.map((p) => p.pane));
-    run("pane.split", { direction: "down", pane: pad });
-    let tries = 0;
-    const settle = (cx) => {
-      const added = panes().find((p) => !live.has(p.pane));
-      if (!added && ++tries < 20) return cx.timer.after(50, settle);
-      closeOverlay(overlay);
-      if (!added) return;
-      run("layout.resize", { id: here.pane, weight: 1 });
-      run("layout.resize", { id: added.pane, weight: 1 });
-      setShared(FIT, [...(shared(FIT) ?? []), pad]);
-      run("pane.focus", { pane: added.pane });
-    };
-    cx.timer.after(50, settle);
+    if (pad) {
+      const { [pad]: _gone, ...rest } = map;
+      setShared(MAP, rest);
+      if (pane) run("pane.focus", { pane: pane.pane });
+      run("pane.close", { pane: pad });
+    }
+    run("pane.split", pane ? { direction: DIRECTION, pane: pane.pane } : { direction: DIRECTION });
   }
 
   render() {
