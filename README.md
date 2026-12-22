@@ -40,10 +40,22 @@ A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it a
   (RESIZE) and `[` (COPY, a vi-style cursor to select and copy from the history)
   each have console Herdr's bar too, and `?` opens its keybinds panel. ⌃B ⌃B
   sends ⌃B to the program.
+- **A scratchpad per pane.** ⌘⇧S opens a pad under the pane you're in, five lines
+  tall, ready to type in. Write the prompt there, where Enter is a new line and
+  nothing gets sent by accident. Then ⌘Enter drops it into the agent's input box
+  *without* pressing Enter, and you land in that box: reread it and press Enter
+  to send. The pad empties itself, and ⌃Z brings the text back. Each pane has its
+  own pad, saved as you type to `data/scratchpad/<terminal>.txt` in your Herdr
+  folder, so it's still there after a restart. That file works both ways: an agent
+  can read your draft from it, and text an agent writes to it appears in the pad.
+  ⌘⇧S again, or Esc, closes it; ⌃K deletes to the end of the line. Inspired by
+  [herdr-scratchpad](https://github.com/vjeantet/herdr-scratchpad) for console Herdr.
 
 ![⌃B prefix bar](prefix-bar.png)
 
 ![Agent search](agent-search.png)
+
+![Scratchpad under an agent, with a prompt drafted](scratchpad.png)
 
 ## Install
 
@@ -53,7 +65,8 @@ merge `keys.json` into yours, and switch to it. Your own layout stays as it was,
 `ctrl-shift-l` switches back.
 
 To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, the
-`mods/drover-*` folders to `~/.config/herdr-app/mods/`, merge the sections of
+`mods/drover-*`, `mods/scratchpad` and `mods/scratchpad-toggle` folders to
+`~/.config/herdr-app/mods/`, merge the sections of
 `keys.json` into `~/.config/herdr-app/keys.json`, then run
 `herdr-app do layout.switch '{"name":"drover"}'`.
 
@@ -67,6 +80,9 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 | ⌘⌥P | Pin or unpin the tab's agent at the top of the agent list |
 | ⇧⌘A | Search every agent in every space and machine. Enter right away goes back to the previous agent |
 | ⌃B, then a key | Console Herdr's prefix keys, with its bars: `v` split, `-` split below, `c` tab, `h j k l` move, `w` navigate, `[` copy, `r` resize, `?` all of them. ⌃B ⌃B sends ⌃B to the program |
+| ⌘⇧S | Open the focused pane's scratchpad below it, go to it if it's open, close it if you're in it. Works in any layout |
+| ⌘Enter, in a scratchpad | Drop the text into the pane above without pressing Enter, and go there |
+| ⌃Z / ⌃K / Esc, in a scratchpad | Bring back the text you last sent / delete to the end of the line / close the pad (its text is kept) |
 | ⌘\\ | Put the keyboard back in the tab's terminal |
 | ⌘⇧\\ | Filter the agent list: `[space]`, `is:blocked`, `@machine` or any text |
 | ⌘⇧B | Show or hide the spaces list |
@@ -98,6 +114,13 @@ Some of these mods run programs on your machine:
   `herdr-app ls` and `herdr-app do terminal.kill` to end a closed tab's terminals
   once the reopen window has passed.
 - `drover-reopen-tab` runs `~/.local/bin/herdr-app do` and `rm`.
+- `scratchpad` runs `mkdir -p` once for its folder, `/bin/pwd -P` to find that
+  folder's real path, and, when you send, `osascript` with its own `clip.jxa`.
+  Herdr can only type text into a terminal without pressing Enter by pasting it,
+  so `clip.jxa` saves your clipboard to
+  `~/Library/Caches/herdr-scratchpad-clip.plist`, puts the text on it (marked
+  transient, so clipboard managers skip it), and puts your clipboard back 0.7 s
+  after the paste. For that reason sending works on macOS only.
 
 Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. The agents
 you visit are remembered, most recent first, in Herdr's shared state
@@ -134,4 +157,5 @@ folder is later removed stays behind as an empty panel.
 Apache-2.0. `drover-chrome`, `drover-spaces`, `drover-agents` and `drover-tabs`
 are modified copies of mods that ship with [Herdr](https://herdr.dev), which is
 also Apache-2.0; [RECIPE.md](RECIPE.md) lists what changed in each.
-`drover-agent-search` and `drover-prefix` are new in this fork.
+`drover-agent-search`, `drover-prefix`, `scratchpad` and `scratchpad-toggle` are
+new in this fork.

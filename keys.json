@@ -9,7 +9,8 @@
     "ctrl-cmd-left": "mod.open:drover-pane-smaller",
     "ctrl-cmd-right": "mod.open:drover-pane-larger",
     "ctrl-cmd-=": "mod.open:drover-pane-even",
-    "cmd-shift-a": "mod.open:drover-agent-search"
+    "cmd-shift-a": "mod.open:drover-agent-search",
+    "cmd-shift-s": "mod.open:scratchpad-toggle"
   },
   "layout:drover": {
     "cmd-shift-\\": "drover-agents.filter",
@@ -17,5 +18,11 @@
   },
   "mod:drover-prefix": {
     "ctrl-b": "drover-prefix.send"
+  },
+  "mod:scratchpad": {
+    "cmd-enter": "scratchpad.emit",
+    "escape": "scratchpad.close",
+    "ctrl-z": "scratchpad.undo",
+    "ctrl-k": "scratchpad.kill"
   }
 }
