@@ -29,7 +29,10 @@ A fork of [bborn/herdr-drover](https://github.com/bborn/herdr-drover). What it a
 - **Agent wall in the top bar.** With the
   [agent-wall](https://github.com/victor-falcon/herdr-mods/tree/main/agent-wall) mod
   installed (it isn't included), the top bar lists the wall's agents in tile order
-  while the wall is on, each with its status. Click one to go to its tile.
+  while the wall is on, each with its status. Click one to go to its tile. The wall
+  also follows you: picking an agent in the sidebar or with ⇧⌘A goes to its tile,
+  and one in another space brings up that space's wall. Going to a tab without an
+  agent closes the wall.
 - **Back to the tab you came from.** Closing the tab you're on shows the one you
   were on before it, as in a browser, not its neighbor.
 - **⇧⌘A agent search**, like Chrome's tab search: a centered dialog listing every

@@ -65,6 +65,8 @@ export default class Tabs extends View {
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     this.recent = []; // tab ids, the one shown most recently first
     this.shownTab = null; // { space, tab } at the last render
+    this.wallAt = null; // { space, tab } at the last render with the agent wall on
+    this.wallTask = null; // the wall being closed, or closed and opened again
   }
 
   // Like a browser: when the tab you're on closes (⌘W, its ×, its last pane or
@@ -88,6 +90,39 @@ export default class Tabs extends View {
     }
     if (cur && this.recent[0] !== cur) this.recent = [cur, ...this.recent.filter((id) => id !== cur)].slice(0, 200);
     this.shownTab = cur ? { space: space.id, tab: cur } : null;
+  }
+
+  // With the agent wall on, going to an agent any other way than its tile (the
+  // sidebar, ⇧⌘A, ⌘], another space) focuses its pane in the tab hidden behind the
+  // wall. Follow it: to its tile, or to a new wall when this one doesn't have it
+  // (another space, a new agent). Going to something no wall shows, like a shell's
+  // tab, closes the wall. Called from render, which Herdr runs when focus changes.
+  followWall(wall, space) {
+    // An overlay of its own toggles the wall, as the mod's key does.
+    const toggle = () => openOverlay({ mod: "agent-wall", kind: "popup", width: 1, height: 1 });
+    const start = (again) => { this.wallTask = { again, until: Date.now() + 2000 }; toggle(); };
+    const prev = this.wallAt, tab = space?.tabs.find(c => c.active)?.id;
+    this.wallAt = wall && space ? { space: space.id, tab } : null;
+    const task = this.wallTask;
+    if (task && Date.now() < task.until) {
+      if (!wall && task.again) { task.again = false; task.reopened = true; toggle(); }
+      else if (Boolean(wall) === Boolean(task.reopened)) this.wallTask = null;
+      return;
+    }
+    this.wallTask = null;
+    const at = focused()?.pane; // null while a tile has the keyboard
+    if (!wall || !space || !at) return;
+    const all = panes(), list = agents(), pane = all.find(p => p.pane === at);
+    if (!pane) return;
+    if (pane.terminal && wall.includes(pane.terminal)) { run("pane.focus", { terminal: pane.terminal }); return; }
+    const tiles = all.filter(p => p.terminal && wall.includes(p.terminal));
+    const sameSpace = tiles.some(p => space.tabs.some(c => c.id === p.tab));
+    if (list.some(a => a.pane === at) || (!sameSpace && list.some(a => a.space === space.id))) { start(true); return; }
+    // Not an agent. If the person went there, show it; if focus only fell back
+    // to it (a tile or its tab ended), stay on the wall.
+    const went = prev && (prev.space !== space.id || prev.tab !== tab) && spaces().some(s => s.tabs.some(c => c.id === prev.tab));
+    if (went || !tiles.length) start(false);
+    else run("pane.focus", { terminal: wall.find(address => tiles.some(p => p.terminal === address)) });
   }
 
   // The side panel is remembered per space: switching shows that space's choice
@@ -310,6 +345,7 @@ export default class Tabs extends View {
     // With the agent wall on, the bar lists the wall's agents in tile order, each
     // with its status. Click one to go to its tile. (Local addition in this fork.)
     const wall = wallTerminals(root);
+    this.followWall(wall, space);
     const wallLine = () => {
       const all = panes(), list = agents(), here = focused()?.terminal;
       const tiles = wall.map(address => ({ address, agent: list.find(a => a.address === address), pane: all.find(p => p.terminal === address) }))
