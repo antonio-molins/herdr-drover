@@ -23,9 +23,15 @@ function spaceIcon(t, name, size, id) {
 
 // What a tab is called: its name, else the title its program set (Claude's
 // "✳ fix login") minus the status glyph Herdr already shows, else the program.
+// A tab named after its program (Herdr names one "Claude Code" when it gives a
+// running terminal a new tab) shows the title instead, when the title says
+// more: the same rule as agentName in drover-spaces, so both name it alike.
 function tabName(c, pane) {
   const title = (pane?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-  return !c.named ? title || pane?.program?.name || "Terminal" : c.name;
+  const prog = pane?.program?.name;
+  const telling = title && title !== prog && !/^[~/]|^[A-Za-z]:\\/.test(title) && !title.includes("@") && title.toLowerCase() !== pane?.program?.key;
+  if (c.named && !(c.name === prog && telling)) return c.name;
+  return title || prog || "Terminal";
 }
 
 // Drag a tab: past THRESHOLD px it lifts into a ghost that follows the pointer,
