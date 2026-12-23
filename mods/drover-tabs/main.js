@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, machines, run, openOverlay, theme, window, shared, setShared, layout, settings, home } from "herdr";
+import { spaces, panes, agents, focused, machines, run, openOverlay, theme, window, shared, setShared, layout, settings, home } from "herdr";
 
 // Space logos and colors, the same ones the drover-spaces sidebar uses.
 const SPACE_ICONS = {}; // the same table as ICONS in drover-spaces
@@ -23,9 +23,14 @@ function spaceIcon(t, name, size, id) {
 
 // What a tab is called: its name, else the title its program set (Claude's
 // "✳ fix login") minus the status glyph Herdr already shows, else the program.
+// A tab named just after its program ("Claude Code") goes by a title that says
+// more, as in the sidebar (agentName in drover-spaces; local change).
 function tabName(c, pane) {
   const title = (pane?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-  return !c.named ? title || pane?.program?.name || "Terminal" : c.name;
+  const prog = pane?.program?.name;
+  const telling = title && title !== prog && !/^[~/]|^[A-Za-z]:\\/.test(title) && !title.includes("@") && title.toLowerCase() !== pane?.program?.key;
+  if (c.named && !(c.name === prog && telling)) return c.name;
+  return title || prog || "Terminal";
 }
 
 // Drag a tab: past THRESHOLD px it lifts into a ghost that follows the pointer,
@@ -45,6 +50,18 @@ function find(node, id) {
   return null;
 }
 
+// The terminals on the agent-wall mod's wall (victor-falcon/herdr-mods), tile by
+// tile, or null while it's off. The wall takes the place of the shown tab in the
+// layout without selecting another one, so the bar has to read it from there.
+function wallTerminals(root) {
+  const grid = find(root, "agent-wall-grid");
+  if (!grid) return null;
+  return (grid.children ?? []).filter(row => row.type === "row")
+    .flatMap(row => (row.children ?? []).map(cell => cell.content?.terminal)).filter(Boolean);
+}
+
+const STATUS_LABEL = { blocked: "Needs you", working: "Working", done: "Done", idle: "Idle" };
+
 export default class Tabs extends View {
   init() {
     this.pressed = null;
@@ -53,6 +70,8 @@ export default class Tabs extends View {
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     this.recent = []; // tab ids, the one shown most recently first
     this.shownTab = null; // { space, tab } at the last render
+    this.wallAt = null; // { space, tab } at the last render with the agent wall on
+    this.wallTask = null; // the wall being closed, or closed and opened again
   }
 
   // Like a browser: when the tab you're on closes (⌘W, its ×, its last pane or
@@ -76,6 +95,39 @@ export default class Tabs extends View {
     }
     if (cur && this.recent[0] !== cur) this.recent = [cur, ...this.recent.filter((id) => id !== cur)].slice(0, 200);
     this.shownTab = cur ? { space: space.id, tab: cur } : null;
+  }
+
+  // With the agent wall on, going to an agent any other way than its tile (the
+  // sidebar, ⇧⌘A, ⌘], another space) focuses its pane in the tab hidden behind the
+  // wall. Follow it: to its tile, or to a new wall when this one doesn't have it
+  // (another space, a new agent). Going to something no wall shows, like a shell's
+  // tab, closes the wall. Called from render, which Herdr runs when focus changes.
+  followWall(wall, space) {
+    // An overlay of its own toggles the wall, as the mod's key does.
+    const toggle = () => openOverlay({ mod: "agent-wall", kind: "popup", width: 1, height: 1 });
+    const start = (again) => { this.wallTask = { again, until: Date.now() + 2000 }; toggle(); };
+    const prev = this.wallAt, tab = space?.tabs.find(c => c.active)?.id;
+    this.wallAt = wall && space ? { space: space.id, tab } : null;
+    const task = this.wallTask;
+    if (task && Date.now() < task.until) {
+      if (!wall && task.again) { task.again = false; task.reopened = true; toggle(); }
+      else if (Boolean(wall) === Boolean(task.reopened)) this.wallTask = null;
+      return;
+    }
+    this.wallTask = null;
+    const at = focused()?.pane; // null while a tile has the keyboard
+    if (!wall || !space || !at) return;
+    const all = panes(), list = agents(), pane = all.find(p => p.pane === at);
+    if (!pane) return;
+    if (pane.terminal && wall.includes(pane.terminal)) { run("pane.focus", { terminal: pane.terminal }); return; }
+    const tiles = all.filter(p => p.terminal && wall.includes(p.terminal));
+    const sameSpace = tiles.some(p => space.tabs.some(c => c.id === p.tab));
+    if (list.some(a => a.pane === at) || (!sameSpace && list.some(a => a.space === space.id))) { start(true); return; }
+    // Not an agent. If the person went there, show it; if focus only fell back
+    // to it (a tile or its tab ended), stay on the wall.
+    const went = prev && (prev.space !== space.id || prev.tab !== tab) && spaces().some(s => s.tabs.some(c => c.id === prev.tab));
+    if (went || !tiles.length) start(false);
+    else run("pane.focus", { terminal: wall.find(address => tiles.some(p => p.terminal === address)) });
   }
 
   // The side panel is remembered per space: switching shows that space's choice
@@ -295,6 +347,40 @@ export default class Tabs extends View {
         .when(c.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t.done)))
         .when(Boolean(folder), el => el.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(folder)));
     };
+    // With the agent wall on, the bar lists the wall's agents in tile order, each
+    // with its status. Click one to go to its tile. (Local addition in this fork.)
+    const wall = wallTerminals(root);
+    this.followWall(wall, space);
+    const wallLine = () => {
+      const all = panes(), list = agents(), here = focused()?.terminal;
+      const tiles = wall.map(address => ({ address, agent: list.find(a => a.address === address), pane: all.find(p => p.terminal === address) }))
+        .filter(x => x.pane); // one that ended has no pane left
+      // The wall keeps the agents it opened with, so its space may not be the shown one.
+      const owner = spaces().find(s => s.tabs.some(c => c.id === tiles[0]?.pane.tab)) ?? space;
+      const chip = ({ address, agent, pane }) => {
+        const tab = owner?.tabs.find(c => c.id === pane.tab);
+        // Agents sharing a tab would all get its name: call those by their own.
+        const alone = list.filter(a => a.tab === pane.tab).length < 2;
+        const name = pane.name || tabName(alone && tab ? tab : { named: false }, pane);
+        const on = address === here, status = agent?.status, program = pane.program;
+        return h_flex().id(`wall-${address}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
+          .border(1).border_color(on ? t.border : t.chrome).bg(on ? t.raised : t.chrome).text_color(on ? t.foreground : t.muted)
+          .hover(s => s.bg(t.hover)).tooltip(status ? `${name}: ${STATUS_LABEL[status]}` : name)
+          .on_mouse_down("left", stop).on_click(() => run("pane.focus", { terminal: address }))
+          .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).flex_none().text_color(t.muted) : image(program.icon).size(14).flex_none()))
+          .child(div().max_w(170).truncate().child(name))
+          .when(status === "blocked", el => el.child(div().flex_none().px(6).py(1).rounded(5).text_size(11.5).bg(t.blocked).text_color(t.background).child(STATUS_LABEL.blocked)))
+          .when(status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+          .when(status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t.done)))
+          .when(status === "idle", el => el.child(div().size(7).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim)));
+      };
+      return h_flex().id("wall-title").flex_1().min_w(0).h_full().gap(7).items_center().text_size(12.8)
+        .when(Boolean(owner), el => el
+          .child(spaceIcon(t, owner.name, 15, owner.id))
+          .child(div().flex_none().text_color(t.muted).child(owner.name))
+          .child(div().flex_none().text_color(t.dim).child("\u203a")))
+        .child(h_flex().id("wall-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_x_scrollbar().children(tiles.map(chip)));
+    };
     const bar = h_flex();
     this.windowMouse = typeof bar.on_window_mouse_move === "function";
     return bar.size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
@@ -317,9 +403,10 @@ export default class Tabs extends View {
       })
       .on_mouse_down("left", (_e, cx) => { if (this.drag) this.endDrag(cx); })
       .on_mouse_down_out((_e, cx) => { if (this.drag) this.endDrag(cx); })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .when(sidebarOpen, el => el.child(titleLine()))
-      .when(!sidebarOpen, el => el.child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_x_scrollbar().children(shown.map((c, i) => this.drag?.lifted && c.id === this.drag.id ? placeholder() : item(c, i)))))
+      .on_scroll_wheel(e => { if (!wall && Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+      .when(!!wall, el => el.child(wallLine()))
+      .when(!wall && sidebarOpen, el => el.child(titleLine()))
+      .when(!wall && !sidebarOpen, el => el.child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(GAP).overflow_x_scrollbar().children(shown.map((c, i) => this.drag?.lifted && c.id === this.drag.id ? placeholder() : item(c, i)))))
       .when(!!this.drag?.lifted && !!this.drag.bar, el => el.child(ghost()))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/drover-chrome/files.svg")))
